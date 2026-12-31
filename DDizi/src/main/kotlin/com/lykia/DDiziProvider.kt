@@ -133,17 +133,10 @@ class DDiziProvider : MainAPI() {
         val seasonMatch = seasonRegex.find(fullTitle)
         val episodeMatch = episodeRegex.find(fullTitle)
 
-        // Use the opened episode's slug as the authoritative source when its
-        // heading contains another episode title from a sidebar or archive.
-        val episodeSlug = url.substringBefore("?").substringAfterLast("/")
-        val urlEpisodeMatch = Regex(
-            """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
-            RegexOption.IGNORE_CASE
-        ).find(episodeSlug)
-        val seasonNumber = urlEpisodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-        val episodeNumber = urlEpisodeMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
-            ?: episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+        // Keep the exact DDizi-Eski parsing behavior: season and episode
+        // come from the selected page title, with season 1 as the fallback.
+        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        val episodeNumber = episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
 
         // Same title cleanup as DDizi-Eski: strip the season/episode suffix.
         var seriesTitle = fullTitle
