@@ -114,10 +114,16 @@ class DDiziProvider : MainAPI() {
         val heading = document.selectFirst("h1")?.text()?.trim()
             ?: document.selectFirst("h2")?.text()?.trim()
             ?: document.title().substringBefore("|").trim()
-        val poster = document.selectFirst("meta[property=og:image]")?.attr("content")
-            ?: document.selectFirst("img.afis, .dizi-afis img, .poster img")?.let {
-                it.attr("data-src").ifBlank { it.attr("src") }
-            }
+        val posterImage = document.selectFirst(
+            "div.afis img, img.afis, img.img-back, img.img-back-cat, .dizi-afis img, .poster img"
+        )
+        val poster = posterImage?.let { image ->
+            listOf("data-src", "data-original", "data-lazy-src", "src")
+                .firstNotNullOfOrNull { attribute ->
+                    image.attr(attribute).takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                }
+        } ?: document.selectFirst("meta[property=og:image]")?.attr("content")
+            ?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
