@@ -132,11 +132,18 @@ class DDiziProvider : MainAPI() {
         val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
         val seasonMatch = seasonRegex.find(fullTitle)
         val episodeMatch = episodeRegex.find(fullTitle)
+        val currentEpisodeSlug = url.substringBefore("?").substringAfterLast("/")
+        val currentEpisodeSlugMatch = Regex(
+            """(?:^|[-_])(\\d+)[-_]sezon[-_](\\d+)[-_]bolum(?:[-_.]|$)""",
+            RegexOption.IGNORE_CASE
+        ).find(currentEpisodeSlug)
 
-        // Keep the exact DDizi-Eski parsing behavior: season and episode
-        // come from the selected page title, with season 1 as the fallback.
-        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        // Prefer the visible title, then recover S/B values from the episode URL.
+        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: currentEpisodeSlugMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: 1
         val episodeNumber = episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: currentEpisodeSlugMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
 
         // Same title cleanup as DDizi-Eski: strip the season/episode suffix.
         var seriesTitle = fullTitle
@@ -221,7 +228,7 @@ class DDiziProvider : MainAPI() {
             newEpisode(episodeUrl) {
                 name = episodeTitle
                 this.season = season
-                episode = number
+                this.episode = number
                 // Prefer the actual thumbnail attached to this episode card;
                 // fall back to the series artwork when the card has no image.
                 posterUrl = episodePoster ?: poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
@@ -234,7 +241,7 @@ class DDiziProvider : MainAPI() {
             episodes.add(newEpisode(url) {
                 name = fullTitle
                 this.season = seasonNumber
-                episode = episodeNumber
+                this.episode = episodeNumber
                 this.description = description
                 posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             })
