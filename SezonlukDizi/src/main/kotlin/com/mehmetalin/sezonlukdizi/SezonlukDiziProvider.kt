@@ -160,8 +160,20 @@ class SezonlukDiziProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, headers = headers()).document
-        val bid = document.selectFirst("div#dilsec")?.attr("data-id")?.trim().orEmpty()
+        val response = app.get(data, headers = headers())
+        val document = response.document
+
+        // SezonlukDizi exposes the episode ID in #dilsec[data-id] on some
+        // page variants, but newer layouts also put it on #topBarBtn[bid].
+        // Keep an HTML-source fallback because Jsoup selectors can miss
+        // attributes when the site changes the surrounding markup.
+        val bid = sequenceOf(
+            document.selectFirst("#dilsec")?.attr("data-id"),
+            document.selectFirst("#topBarBtn")?.attr("bid"),
+            document.selectFirst("[bid]")?.attr("bid"),
+            Regex("""\\bbid\\s*=\\s*["'](\\d+)["']""", RegexOption.IGNORE_CASE)
+                .find(response.text)?.groupValues?.getOrNull(1)
+        ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.firstOrNull().orEmpty()
         if (bid.isBlank()) return false
         var found = false
         for (language in listOf("1" to "Altyazı", "0" to "Dublaj")) {
