@@ -244,17 +244,6 @@ class DDiziProvider : MainAPI() {
 
         Log.d("DDizi:", "Total episodes found: ${allEpisodes.size}")
 
-        if (allEpisodes.isEmpty() && !url.contains("/dizi/") && !url.contains("/diziler/")) {
-            allEpisodes.add(
-                newEpisode(url) {
-                    this.name = fullTitle
-                    this.season = seasonNumber
-                    this.episode = episodeNumber
-                    this.description = document.selectFirst("div.dizi-aciklama, div.aciklama, p")?.text()?.trim()
-                    posterUrl = poster
-                }
-            )
-        }
         val poster = sequenceOf(
             posterImg?.let { img ->
                 listOf("data-src", "data-original", "data-lazy-src", "data-original-src", "src")
@@ -267,6 +256,19 @@ class DDiziProvider : MainAPI() {
                     .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
             }
         ).filterNotNull().firstOrNull { it.isNotBlank() && !it.startsWith("data:") }?.let { fixUrlNull(it) }
+
+        if (allEpisodes.isEmpty() && !url.contains("/dizi/") && !url.contains("/diziler/")) {
+            allEpisodes.add(
+                newEpisode(url) {
+                    this.name = fullTitle
+                    this.season = seasonNumber
+                    this.episode = episodeNumber
+                    this.description = document.selectFirst("div.dizi-aciklama, div.aciklama, p")?.text()?.trim()
+                    posterUrl = poster
+                }
+            )
+        }
+
         
         val plot = document.selectFirst("div.dizi-aciklama, div.aciklama, p")?.text()?.trim()
         
