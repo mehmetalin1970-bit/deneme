@@ -31,7 +31,9 @@ class SezonlukDiziProvider : MainAPI() {
 
     private fun headers(referer: String = "$mainUrl/") = mapOf(
         "Referer" to referer,
-        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+        "Origin" to mainUrl,
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+        "Accept-Language" to "tr-TR,tr;q=0.9,en;q=0.8"
     )
     private val seasonRegex = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
     private val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
@@ -182,17 +184,21 @@ class SezonlukDiziProvider : MainAPI() {
                     headers = headers(data).plus("X-Requested-With" to "XMLHttpRequest"),
                     data = mapOf("bid" to bid, "dil" to language.first)).text)
             }.getOrNull() ?: continue
-            if (alternatives.optString("status") != "success") continue
+            // Use the actual source array; the site's status field is not consistent.
             val rows = alternatives.optJSONArray("data") ?: continue
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
                 val hostName = language.second + " - " + row.optString("baslik")
-                val embedDoc = runCatching {
+                val embedResponse = runCatching {
                     app.post("$mainUrl/ajax/dataEmbed22.asp",
                         headers = headers(data).plus("X-Requested-With" to "XMLHttpRequest"),
-                        data = mapOf("id" to row.optString("id"))).document
+                        data = mapOf("id" to row.optString("id")))
                 }.getOrNull() ?: continue
-                val src = embedDoc.selectFirst("iframe")?.attr("src")?.trim().orEmpty()
+                val embedHtml = embedResponse.text
+                val src = embedResponse.document.selectFirst("iframe")?.attr("src")?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                        .find(embedHtml)?.groupValues?.getOrNull(1).orEmpty()
                 if (src.isBlank() || src.contains("recaptcha", true)) continue
                 val iframe = fixUrl(src)
                 if (iframe.contains("/e/") && resolveByse(iframe, hostName, callback)) {
@@ -221,7 +227,7 @@ class SezonlukDiziProvider : MainAPI() {
         val base = iframe.substringBefore("/e/")
         if (code.isBlank() || base.isBlank()) return false
         val metadata = runCatching {
-            JSONObject(app.get("$base/api/videos/$code", headers = headers(iframe)).text)
+            JSONObject(app.get("$base/api/videos/$code/", headers = headers(iframe)).text)
         }.getOrNull() ?: return false
         val playback = metadata.optJSONObject("playback") ?: return false
         val version = playback.optInt("version", 0)
