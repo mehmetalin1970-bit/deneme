@@ -340,7 +340,7 @@ class SezonlukDiziProvider : MainAPI() {
         runCatching {
             val embed = normalizeEmbedUrl(url)
             val html = app.get(embed, headers = headers("$mainUrl/")).text
-            val path = Regex("""player\.src\(\[\{\s*src:\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            val path = Regex("""player\.src\(\[\{\s*src:\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.getOrNull(1) ?: return false
             val video = if (path.startsWith("http")) path else "https://video.sibnet.ru$path"
             emitResolved("Sibnet", name, video, embed, callback, ExtractorLinkType.VIDEO)
