@@ -197,7 +197,7 @@ class DDiziProvider : MainAPI() {
         }
 
         val episodeLinks = seriesDocuments
-            .flatMap { getSeriesEpisodeLinks(it, url) }
+            .flatMap { if (url.contains("/izle/")) emptyList() else getSeriesEpisodeLinks(it, url) }
             .distinctBy { it.first }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
@@ -216,14 +216,12 @@ class DDiziProvider : MainAPI() {
         }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE }).toMutableList()
 
         if (episodes.isEmpty() && url.contains("/izle/")) {
-            val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
-                .find(heading)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-            val number = Regex("(\\d+)\\s*\\.?\\s*Bölüm", RegexOption.IGNORE_CASE)
-                .find(heading)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            // An /izle/ page is one concrete episode, not a series archive.
+            // Use the episode URL's Sxx/Bxx values, never links in the sidebar.
             episodes.add(newEpisode(url) {
                 name = heading
-                this.season = season
-                episode = number
+                this.season = seasonNumber
+                episode = episodeNumber
                 this.description = description
                 posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             })
