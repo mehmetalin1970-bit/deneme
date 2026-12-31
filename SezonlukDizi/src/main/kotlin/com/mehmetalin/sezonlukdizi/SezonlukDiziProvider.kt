@@ -171,7 +171,7 @@ class SezonlukDiziProvider : MainAPI() {
             document.selectFirst("#dilsec")?.attr("data-id"),
             document.selectFirst("#topBarBtn")?.attr("bid"),
             document.selectFirst("[bid]")?.attr("bid"),
-            Regex("""\\bbid\\s*=\\s*["'](\\d+)["']""", RegexOption.IGNORE_CASE)
+            Regex("""\bbid\s*=\s*["'](\d+)["']""", RegexOption.IGNORE_CASE)
                 .find(response.text)?.groupValues?.getOrNull(1)
         ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.firstOrNull().orEmpty()
         if (bid.isBlank()) return false
