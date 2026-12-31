@@ -124,6 +124,7 @@ class DDiziProvider : MainAPI() {
         val document = app.get(url, headers = pageHeaders()).document
         // Match DDizi-Eski's proven episode-title lookup: some DDizi episode pages
         // expose the season/episode label in the dizi-boxpost-cat link, not h1/h2.
+        // Rebuild trigger: retain the DDizi-Eski-compatible season label lookup.
         val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")?.text()?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: document.title().substringBefore("|").trim()
