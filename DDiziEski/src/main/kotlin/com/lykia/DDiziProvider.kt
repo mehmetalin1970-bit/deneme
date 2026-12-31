@@ -321,6 +321,8 @@ class DDiziProvider : MainAPI() {
         val orderedEpisodes = allEpisodes.distinctBy { it.data }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE })
 
         return newTvSeriesLoadResponse(title, url, TvType.TvSeries, orderedEpisodes) {
+            val availableSeasons = episodes.mapNotNull { it.season }.distinct().sorted()
+            addSeasonNames(availableSeasons.map { seasonNumber -> SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon") })
             this.posterUrl = poster
             this.plot = plot
             this.year = null
