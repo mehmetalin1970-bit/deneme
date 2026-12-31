@@ -137,7 +137,7 @@ class DDiziProvider : MainAPI() {
 
             val nextPage = pageDocument.select("a[href*=/sayfa-]").mapNotNull { link ->
                 val href = link.attr("href")
-                val pageNumber = Regex("""/sayfa-(\\d+)""")
+                val pageNumber = Regex("""/sayfa-(\d+)""")
                     .find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 if (pageNumber != null && pageNumber > currentPage) {
                     pageNumber to fixUrl(href)
