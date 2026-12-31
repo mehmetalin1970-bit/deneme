@@ -199,10 +199,8 @@ class SezonlukDiziProvider : MainAPI() {
                 }.getOrNull() ?: continue
                 val embedBytes = embedResponse.body?.bytes() ?: ByteArray(0)
                 val embedHtml = String(embedBytes, java.nio.charset.Charset.forName("windows-1254"))
-                val src = Jsoup.parse(embedHtml).selectFirst("iframe")?.attr("src")?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                        .find(embedHtml)?.groupValues?.getOrNull(1).orEmpty()
+                val src = Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                    .find(embedHtml)?.groupValues?.getOrNull(1).orEmpty()
                 if (src.isBlank() || src.contains("recaptcha", true)) continue
                 val iframe = fixUrl(src)
                 val host = row.optString("baslik").lowercase()
