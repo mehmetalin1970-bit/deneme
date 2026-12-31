@@ -125,12 +125,11 @@ class DDiziProvider : MainAPI() {
         // Match DDizi-Eski's proven episode-title lookup: some DDizi episode pages
         // expose the season/episode label in the dizi-boxpost-cat link, not h1/h2.
         // Rebuild trigger: retain the DDizi-Eski-compatible season label lookup.
-        // Prefer the page's own heading. The first dizi-boxpost-cat link can be
-        // the newest episode (e.g. Berlin 1x08), even when the opened URL is 1x01.
-        val heading = document.selectFirst("h1, h2")?.text()?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: document.title().substringBefore("|").trim().ifBlank {
-                document.selectFirst("div.dizi-boxpost-cat a")?.text()?.trim().orEmpty()
+        // Keep the exact title selector used by DDizi-Eski. Its order is
+        // h1, h2, then the episode title link in dizi-boxpost-cat.
+        val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")
+            ?.text()?.trim().orEmpty().ifBlank {
+                document.title().substringBefore("|").trim()
             }
 
         // Read season/episode from the opened episode URL first; this is authoritative
