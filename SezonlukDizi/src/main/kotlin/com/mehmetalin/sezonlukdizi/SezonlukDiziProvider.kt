@@ -205,6 +205,10 @@ class SezonlukDiziProvider : MainAPI() {
                     found = true
                     continue
                 }
+                if (isPixeldrain(iframe)) {
+                    if (resolvePixeldrain(iframe, hostName, callback)) found = true
+                    continue
+                }
                 runCatching {
                     loadExtractor(iframe, data, subtitleCallback) { link ->
                         callback(ExtractorLink(source = hostName, name = hostName, url = link.url,
@@ -216,6 +220,33 @@ class SezonlukDiziProvider : MainAPI() {
             }
         }
         return found
+    }
+
+    private fun isPixeldrain(url: String): Boolean =
+        runCatching { java.net.URI(url).host?.lowercase()?.endsWith("pixeldrain.com") == true }
+            .getOrDefault(false)
+
+    private fun resolvePixeldrain(
+        url: String,
+        sourceName: String,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val id = Regex("""(?:/u/|/api/file/)([A-Za-z0-9]+)""")
+            .find(url)?.groupValues?.getOrNull(1) ?: return false
+        val directUrl = "https://pixeldrain.com/api/file/$id"
+        callback(newExtractorLink(
+            source = "Pixeldrain",
+            name = sourceName,
+            url = directUrl,
+            type = ExtractorLinkType.VIDEO
+        ) {
+            referer = "https://pixeldrain.com/"
+            headers = mapOf(
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+                "Accept" to "*/*"
+            )
+        })
+        return true
     }
 
     private suspend fun resolveByse(
