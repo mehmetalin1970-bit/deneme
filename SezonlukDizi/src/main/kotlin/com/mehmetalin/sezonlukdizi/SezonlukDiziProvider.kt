@@ -226,7 +226,7 @@ class SezonlukDiziProvider : MainAPI() {
         runCatching { java.net.URI(url).host?.lowercase()?.endsWith("pixeldrain.com") == true }
             .getOrDefault(false)
 
-    private fun resolvePixeldrain(
+    private suspend fun resolvePixeldrain(
         url: String,
         sourceName: String,
         callback: (ExtractorLink) -> Unit
