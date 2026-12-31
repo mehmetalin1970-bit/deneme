@@ -93,35 +93,16 @@ class DDiziProvider : MainAPI() {
 
 
     /**
-     * Keep only episode links belonging to the selected series.
-     * DDizi pages also contain a global "Today's Episodes" sidebar,
-     * so collecting every /izle/ link mixes unrelated shows (for example O Ses Türkiye).
+     * Collect episode links from the same dedicated containers used by DDizi-Eski.
+     * The container scope already excludes the global episode sidebar, so an
+     * additional series-slug filter is unnecessary and can hide valid early seasons.
      */
     private fun getSeriesEpisodeLinks(document: org.jsoup.nodes.Document, seriesUrl: String): List<Pair<String, String>> {
-        val seriesSlug = seriesUrl.substringBefore("?").trimEnd('/')
-            .substringAfterLast('/')
-            .replace(Regex("-hd\\d+$"), "")
-            .lowercase()
-        if (seriesSlug.isBlank()) return emptyList()
-
-        // Use the same episode containers as DDizi-Eski. Do not scan the whole
-        // page: global/sidebar episode links can belong to unrelated series.
-        val episodeSelectors = "div.bolumler a[href], div.sezonlar a[href], div.dizi-arsiv a[href], div.dizi-boxpost-cat a[href]"
-        return document.select(episodeSelectors).mapNotNull { link ->
-            val rawHref = link.attr("href")
-            if (!rawHref.contains("/izle/")) return@mapNotNull null
-
-            val href = fixUrl(rawHref)
-            val episodePath = href.substringBefore("?").substringBefore("#")
-                .substringAfter("/izle/", "")
-                .trim('/')
-            if (episodePath.isBlank()) return@mapNotNull null
-
-            // DDizi uses both /izle/<series-slug>... and /izle/<id>/<series-slug>...
-            // Check every path segment instead of dropping the only segment.
-            val belongsToSeries = episodePath.split("/")
-                .any { segment -> segment.lowercase().startsWith(seriesSlug) }
-            if (!belongsToSeries) return@mapNotNull null
+        return document.select(
+            "div.bolumler a[href], div.sezonlar a[href], div.dizi-arsiv a[href], div.dizi-boxpost-cat a[href]"
+        ).mapNotNull { link ->
+            val href = fixUrl(link.attr("href"))
+            if (!href.contains("/izle/")) return@mapNotNull null
 
             val title = link.text().trim().ifBlank { link.attr("title").trim() }
             if (title.isBlank()) null else href to title
