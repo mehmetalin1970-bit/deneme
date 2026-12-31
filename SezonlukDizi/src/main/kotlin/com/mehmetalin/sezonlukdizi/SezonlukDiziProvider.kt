@@ -159,8 +159,11 @@ class SezonlukDiziProvider : MainAPI() {
             ?: seasonSlugRegex.find(url)?.groupValues?.getOrNull(2)?.toIntOrNull()
 
         val title = if (isEpisode) {
-            seriesHeading.substringBefore(seasonRegex).substringBefore(episodeRegex).trim()
-                .ifBlank { seriesHeading }
+            val seasonStart = seasonRegex.find(seriesHeading)?.range?.first
+            val episodeStart = episodeRegex.find(seriesHeading)?.range?.first
+            val titleEnd = listOfNotNull(seasonStart, episodeStart).minOrNull()
+            titleEnd?.let { seriesHeading.substring(0, it).trim() }
+                ?.ifBlank { seriesHeading } ?: seriesHeading
         } else seriesHeading
 
         val poster = document.selectFirst("meta[property=og:image]")?.attr("content")
