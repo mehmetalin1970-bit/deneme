@@ -121,38 +121,27 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        // Follow the actual page-number links exposed by DDizi. The site does not
-        // consistently expose a reliably detectable "Sonraki" label/container.
-        // Reading hrefs also prevents stopping after the first batch of episodes.
+        // Read every page number from the first series page, then request each
+        // page explicitly. Some DDizi pagination layouts repeat the current page
+        // link and make a "next page" traversal stop before the archive is complete.
         val seriesDocuments = mutableListOf<org.jsoup.nodes.Document>()
         val seriesBase = url.substringBefore("?").trimEnd('/')
-        val visitedPages = mutableSetOf(seriesBase)
-        var pageDocument = document
-        var currentPage = 0
-        var pageCount = 0
+        val pageUrls = document.select("a[href]").mapNotNull { link ->
+            val href = link.attr("href")
+            val pageNumber = Regex("""/sayfa-(\d+)""")
+                .find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (pageNumber != null && pageNumber > 0) {
+                pageNumber to fixUrl(href)
+            } else {
+                null
+            }
+        }.distinctBy { it.first }.sortedBy { it.first }
 
-        while (pageCount < 50) {
-            seriesDocuments.add(pageDocument)
-            pageCount++
-
-            val nextPage = pageDocument.select("a[href*=/sayfa-]").mapNotNull { link ->
-                val href = link.attr("href")
-                val pageNumber = Regex("""/sayfa-(\d+)""")
-                    .find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                if (pageNumber != null && pageNumber > currentPage) {
-                    pageNumber to fixUrl(href)
-                } else {
-                    null
-                }
-            }.minByOrNull { it.first } ?: break
-
-            val nextUrl = nextPage.second
-            if (!visitedPages.add(nextUrl)) break
-
-            pageDocument = runCatching {
-                app.get(nextUrl, headers = pageHeaders()).document
-            }.getOrNull() ?: break
-            currentPage = nextPage.first
+        seriesDocuments.add(document)
+        pageUrls.forEach { (_, pageUrl) ->
+            runCatching {
+                app.get(pageUrl, headers = pageHeaders()).document
+            }.getOrNull()?.let(seriesDocuments::add)
         }
 
         val episodeLinks = seriesDocuments
