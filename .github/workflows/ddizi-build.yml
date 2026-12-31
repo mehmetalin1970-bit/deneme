@@ -1,4 +1,4 @@
-name: DDizi özgün eklentisini derle
+name: CloudStream eklentilerini derle
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ddizi-build-${{ github.ref }}
+  group: cloudstream-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,36 +31,30 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.12"
-      - name: DDizi eklentisini derle
+      - name: Eklentileri derle
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          gradle :DDizi:make :DDiziEski:make makePluginsJson
-          mkdir -p /tmp/ddizi-build
-          cp DDizi/build/*.cs3 /tmp/ddizi-build/
-          cp DDiziEski/build/*.cs3 /tmp/ddizi-build/
-          cp build/plugins.json /tmp/ddizi-build/
-      - name: Test paketini artifact olarak sakla
+          gradle :DDizi:make :DDiziEski:make :SezonlukDizi:make makePluginsJson
+          mkdir -p /tmp/cloudstream-build
+          cp DDizi/build/*.cs3 /tmp/cloudstream-build/
+          cp DDiziEski/build/*.cs3 /tmp/cloudstream-build/
+          cp SezonlukDizi/build/*.cs3 /tmp/cloudstream-build/
+          cp build/plugins.json /tmp/cloudstream-build/
+      - name: Test paketlerini artifact olarak sakla
         uses: actions/upload-artifact@v4
         with:
-          name: DDizi-ozgun-test
-          path: /tmp/ddizi-build/*
+          name: CloudStream-deneme-eklentileri
+          path: /tmp/cloudstream-build/*
           if-no-files-found: error
       - name: Derlemeyi builds dalına yayınla
         if: github.ref == 'refs/heads/ddizi-sifirdan'
         run: |
           git switch --orphan builds
           git rm -rf . || true
-          cp /tmp/ddizi-build/* .
+          cp /tmp/cloudstream-build/* .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -m "DDizi özgün eklentisi derlemesi"
+          git commit -m "CloudStream deneme eklentileri derlemesi"
           git push origin builds --force
-# Rebuild after the DDizi-Eski single-episode poster fallback fix.
-
-# Rebuild requested on 2026-12-31.
-
-# Trigger build for DDizi Sxx/Bxx Continue Watching badge parity.
-
-# Rebuild trigger 2026-12-31T20:00Z
