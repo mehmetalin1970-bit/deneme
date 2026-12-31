@@ -57,3 +57,4 @@ jobs:
           git add .
           git commit -m "DDizi özgün eklentisi derlemesi"
           git push origin builds --force
+# Rebuild after the DDizi-Eski single-episode poster fallback fix.
