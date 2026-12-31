@@ -137,7 +137,7 @@ class DDiziProvider : MainAPI() {
         // when the page also lists the series' newest episode in its sidebar.
         val seasonRegex = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
         val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
-        val urlEpisodeMatch = Regex("""-(\d+)-sezon-(\d+)-bolum(?:-|\\.|$)""", RegexOption.IGNORE_CASE)
+        val urlEpisodeMatch = Regex("""-(\d+)-sezon-(\d+)-bolum(?:-|$)""", RegexOption.IGNORE_CASE)
             .find(url.substringBefore("?"))
         val seasonMatch = seasonRegex.find(heading)
         val episodeMatch = episodeRegex.find(heading)
