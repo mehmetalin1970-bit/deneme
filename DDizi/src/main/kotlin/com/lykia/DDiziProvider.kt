@@ -128,6 +128,23 @@ class DDiziProvider : MainAPI() {
         val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")?.text()?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: document.title().substringBefore("|").trim()
+
+        // Parse the series title and Sxx/Bxx metadata the same way as DDizi-Eski.
+        // CloudStream uses Episode.season and Episode.episode for the Continue Watching badge.
+        val seasonRegex = Regex("""(\\d+)\\.?\\s*Sezon""", RegexOption.IGNORE_CASE)
+        val episodeRegex = Regex("""(\\d+)\\.?\\s*Bölüm""", RegexOption.IGNORE_CASE)
+        val seasonMatch = seasonRegex.find(heading)
+        val episodeMatch = episodeRegex.find(heading)
+        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        val episodeNumber = episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+        var seriesTitle = heading
+        if (seasonMatch != null) {
+            seriesTitle = heading.substringBefore(seasonMatch.value).trim()
+        } else if (episodeMatch != null) {
+            seriesTitle = heading.substringBefore(episodeMatch.value).trim()
+        }
+        seriesTitle = seriesTitle.replace(Regex("""^\\d+\\.?\\s*"""), "").trim()
+        if (seriesTitle.isBlank()) seriesTitle = heading
         // Episode detail pages often expose their artwork through OG/Twitter
         // metadata or the episode-card containers rather than the series poster box.
         val posterImage = document.selectFirst(
@@ -216,7 +233,7 @@ class DDiziProvider : MainAPI() {
             }
         }
 
-        return newTvSeriesLoadResponse(heading, url, TvType.TvSeries, episodes) {
+        return newTvSeriesLoadResponse(seriesTitle, url, TvType.TvSeries, episodes) {
             val availableSeasons = episodes.mapNotNull { it.season }.distinct().sorted()
             addSeasonNames(availableSeasons.map { seasonNumber -> SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon") })
             posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
