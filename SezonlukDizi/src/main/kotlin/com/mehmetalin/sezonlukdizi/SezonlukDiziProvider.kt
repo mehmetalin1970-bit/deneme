@@ -16,7 +16,7 @@ class SezonlukDiziProvider : MainAPI() {
 
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Son Eklenen Bölümler",
-        "$mainUrl/diziler" to "Diziler",
+        "$mainUrl/diziler.asp" to "Diziler",
         "$mainUrl/trend" to "Trend"
     )
 
