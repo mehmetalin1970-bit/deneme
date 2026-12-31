@@ -127,23 +127,31 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        // DDizi stores older seasons on numbered pages such as /sayfa-1 ... /sayfa-9.
-        // Read the maximum page number from the raw pagination hrefs, then request
-        // every page explicitly. This avoids URL-normalization differences in fixUrl().
+        // Match the pagination strategy used by the working DDizi-Eski provider:
+        // load the first page, then keep requesting /sayfa-N while the site exposes
+        // its "Sonraki" link. This avoids fragile page-number extraction from hrefs.
         val seriesDocuments = mutableListOf(document)
         val seriesBase = url.substringBefore("?").trimEnd('/')
-        val maxPage = document.select("a[href]")
-            .mapNotNull { link ->
-                Regex("""/sayfa-(\\d+)""").find(link.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
-            }
-            .maxOrNull() ?: 0
+        var currentPage = 0
+        var hasMorePages = true
 
-        for (pageNumber in 0..maxPage) {
-            val pageUrl = "$seriesBase/sayfa-$pageNumber"
-            runCatching {
-                app.get(pageUrl, headers = pageHeaders()).document
-            }.getOrNull()?.let { pageDocument ->
-                seriesDocuments.add(pageDocument)
+        while (hasMorePages && currentPage < 50) {
+            val pageDocument = if (currentPage == 0) {
+                document
+            } else {
+                runCatching {
+                    app.get("$seriesBase/sayfa-$currentPage", headers = pageHeaders()).document
+                }.getOrNull()
+            }
+
+            if (pageDocument == null) {
+                hasMorePages = false
+            } else {
+                if (currentPage > 0) seriesDocuments.add(pageDocument)
+                hasMorePages = pageDocument.select(".pagination a").any {
+                    it.text().contains("Sonraki", ignoreCase = true)
+                }
+                currentPage++
             }
         }
 
