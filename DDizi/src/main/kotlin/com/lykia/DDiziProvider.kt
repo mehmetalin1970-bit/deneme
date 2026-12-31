@@ -127,17 +127,19 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        // DDizi lists only the newest episodes on the first series page.
-        // Older seasons are available through the series pagination (/sayfa-N).
-        // Read every pagination page so the season selector includes the full series.
+        // DDizi stores older seasons on numbered pages such as /sayfa-1 ... /sayfa-9.
+        // Read the maximum page number from the raw pagination hrefs, then request
+        // every page explicitly. This avoids URL-normalization differences in fixUrl().
         val seriesDocuments = mutableListOf(document)
         val seriesBase = url.substringBefore("?").trimEnd('/')
-        val paginationUrls = document.select("a[href]")
-            .map { fixUrl(it.attr("href")) }
-            .filter { it.startsWith("$seriesBase/sayfa-") }
-            .distinct()
+        val maxPage = document.select("a[href]")
+            .mapNotNull { link ->
+                Regex("""/sayfa-(\\d+)""").find(link.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }
+            .maxOrNull() ?: 0
 
-        paginationUrls.forEach { pageUrl ->
+        for (pageNumber in 0..maxPage) {
+            val pageUrl = "$seriesBase/sayfa-$pageNumber"
             runCatching {
                 app.get(pageUrl, headers = pageHeaders()).document
             }.getOrNull()?.let { pageDocument ->
