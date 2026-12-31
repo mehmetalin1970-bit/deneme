@@ -1,0 +1,20 @@
+{
+    "iconUrl": "https://www.google.com/s2/favicons?domain=sezonlukdizi.cc&sz=%size%",
+    "fileHash": "sha256-41f973a1e2d5422c7dee76dba5346af0fda8ead32096dd115e71671f96b54b4e",
+    "apiVersion": 1,
+    "repositoryUrl": "https://github.com/mehmetalin1970-bit/deneme",
+    "fileSize": 42139,
+    "status": 1,
+    "language": "tr",
+    "authors": [
+        "mehmetalin1970-bit"
+    ],
+    "tvTypes": [
+        "TvSeries"
+    ],
+    "version": 1,
+    "internalName": "SezonlukDizi",
+    "description": "SezonlukDizi sa\u011flay\u0131c\u0131s\u0131 - deneme deposu i\u00e7in \u00f6zg\u00fcn geli\u015ftirme.",
+    "url": "https://raw.githubusercontent.com/mehmetalin1970-bit/deneme/builds/SezonlukDizi.cs3",
+    "name": "SezonlukDizi"
+}
