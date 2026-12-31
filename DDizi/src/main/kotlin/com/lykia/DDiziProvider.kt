@@ -91,6 +91,30 @@ class DDiziProvider : MainAPI() {
         return collectResults(form)
     }
 
+
+    /**
+     * Keep only episode links belonging to the selected series.
+     * DDizi pages also contain a global "Today's Episodes" sidebar,
+     * so collecting every /izle/ link mixes unrelated shows (for example O Ses Türkiye).
+     */
+    private fun getSeriesEpisodeLinks(document: org.jsoup.nodes.Document, seriesUrl: String): List<Pair<String, String>> {
+        val seriesSlug = seriesUrl.substringBefore("?").trimEnd('/')
+            .substringAfterLast('/')
+            .replace(Regex("-hd\\d+$"), "")
+            .lowercase()
+        if (seriesSlug.isBlank()) return emptyList()
+
+        return document.select("a[href*=/izle/]").mapNotNull { link ->
+            val href = fixUrl(link.attr("href"))
+            val episodePath = href.substringBefore("?").substringBefore("#").substringAfter("/izle/", "")
+            val episodeSlug = episodePath.substringAfter('/', "").substringBefore('/').lowercase()
+            if (episodeSlug.isBlank() || !episodeSlug.startsWith(seriesSlug)) return@mapNotNull null
+
+            val title = link.text().trim().ifBlank { link.attr("title").trim() }
+            if (title.isBlank()) null else href to title
+        }.distinctBy { it.first }
+    }
+
     override suspend fun load(url: String): LoadResponse {
         val document = app.get(url, headers = pageHeaders()).document
         val heading = document.selectFirst("h1")?.text()?.trim()
@@ -103,13 +127,7 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        val episodeLinks = document.select("a[href*=/izle/]")
-            .mapNotNull { link ->
-                val episodeUrl = fixUrl(link.attr("href"))
-                val episodeTitle = link.text().trim().ifBlank { link.attr("title").trim() }
-                if (episodeTitle.isBlank()) null else episodeUrl to episodeTitle
-            }
-            .distinctBy { it.first }
+        val episodeLinks = getSeriesEpisodeLinks(document, url)
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle) ->
             val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
@@ -121,7 +139,7 @@ class DDiziProvider : MainAPI() {
                 this.season = season
                 episode = number
             }
-        }.toMutableList()
+        }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE }).toMutableList()
 
         if (episodes.isEmpty() && url.contains("/izle/")) {
             val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
