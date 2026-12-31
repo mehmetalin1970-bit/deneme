@@ -141,6 +141,26 @@ class DDiziProvider : MainAPI() {
         return results
     }
 
+
+    /**
+     * Keep only /izle/ links whose URL slug belongs to the selected series.
+     * This excludes unrelated entries from DDizi's global "Bugünkü Bölümler" sidebar.
+     */
+    private fun getSeriesEpisodeLinks(document: org.jsoup.nodes.Document, seriesUrl: String): List<Element> {
+        val seriesSlug = seriesUrl.substringBefore("?").trimEnd('/')
+            .substringAfterLast('/')
+            .replace(Regex("-hd\\d+$"), "")
+            .lowercase()
+        if (seriesSlug.isBlank()) return emptyList()
+
+        return document.select("a[href*=/izle/]").filter { link ->
+            val href = fixUrl(link.attr("href"))
+            val episodePath = href.substringBefore("?").substringBefore("#").substringAfter("/izle/", "")
+            val episodeSlug = episodePath.substringAfter('/', "").substringBefore('/').lowercase()
+            episodeSlug.isNotBlank() && episodeSlug.startsWith(seriesSlug)
+        }
+    }
+
     override suspend fun load(url: String): LoadResponse {
         Log.d("DDizi:", "Loading $url")
         val document = app.get(url, headers = getHeaders(mainUrl)).document
@@ -194,7 +214,7 @@ class DDiziProvider : MainAPI() {
             val pageDocument = if (currentPage == 0) document else app.get(pageUrl, headers = getHeaders(mainUrl)).document
             Log.d("DDizi:", "Loading page: $pageUrl")
 
-            val pageEpisodes = pageDocument.select("div.bolumler a, div.sezonlar a, div.dizi-arsiv a, div.dizi-boxpost-cat a").map { ep ->
+            val pageEpisodes = getSeriesEpisodeLinks(pageDocument, url).map { ep ->
                 val name = ep.text().trim()
                 val href = fixUrl(ep.attr("href"))
                 
@@ -256,7 +276,7 @@ class DDiziProvider : MainAPI() {
         if (allEpisodes.isEmpty()) {
             try {
                 if (url.contains("/dizi/") || url.contains("/diziler/")) {
-                    val eps = document.select("div.bolumler a, div.sezonlar a, div.dizi-arsiv a, div.dizi-boxpost-cat a").map { ep ->
+                    val eps = getSeriesEpisodeLinks(document, url).map { ep ->
                         val name = ep.text().trim()
                         val href = fixUrl(ep.attr("href"))
                         
@@ -298,7 +318,9 @@ class DDiziProvider : MainAPI() {
             }
         }
 
-        return newTvSeriesLoadResponse(title, url, TvType.TvSeries, allEpisodes) {
+        val orderedEpisodes = allEpisodes.distinctBy { it.data }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE })
+
+        return newTvSeriesLoadResponse(title, url, TvType.TvSeries, orderedEpisodes) {
             this.posterUrl = poster
             this.plot = plot
             this.year = null
