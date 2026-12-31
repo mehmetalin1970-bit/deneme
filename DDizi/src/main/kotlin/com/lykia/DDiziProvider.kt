@@ -121,32 +121,38 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        // Match the pagination strategy used by the working DDizi-Eski provider:
-        // load the first page, then keep requesting /sayfa-N while the site exposes
-        // its "Sonraki" link. This avoids fragile page-number extraction from hrefs.
-        val seriesDocuments = mutableListOf(document)
+        // Follow the actual page-number links exposed by DDizi. The site does not
+        // consistently expose a reliably detectable "Sonraki" label/container.
+        // Reading hrefs also prevents stopping after the first batch of episodes.
+        val seriesDocuments = mutableListOf<org.jsoup.nodes.Document>()
         val seriesBase = url.substringBefore("?").trimEnd('/')
+        val visitedPages = mutableSetOf(seriesBase)
+        var pageDocument = document
         var currentPage = 0
-        var hasMorePages = true
+        var pageCount = 0
 
-        while (hasMorePages && currentPage < 50) {
-            val pageDocument = if (currentPage == 0) {
-                document
-            } else {
-                runCatching {
-                    app.get("$seriesBase/sayfa-$currentPage", headers = pageHeaders()).document
-                }.getOrNull()
-            }
+        while (pageCount < 50) {
+            seriesDocuments.add(pageDocument)
+            pageCount++
 
-            if (pageDocument == null) {
-                hasMorePages = false
-            } else {
-                if (currentPage > 0) seriesDocuments.add(pageDocument)
-                hasMorePages = pageDocument.select(".pagination a").any {
-                    it.text().contains("Sonraki", ignoreCase = true)
+            val nextPage = pageDocument.select("a[href*=/sayfa-]").mapNotNull { link ->
+                val href = link.attr("href")
+                val pageNumber = Regex("""/sayfa-(\\d+)""")
+                    .find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (pageNumber != null && pageNumber > currentPage) {
+                    pageNumber to fixUrl(href)
+                } else {
+                    null
                 }
-                currentPage++
-            }
+            }.minByOrNull { it.first } ?: break
+
+            val nextUrl = nextPage.second
+            if (!visitedPages.add(nextUrl)) break
+
+            pageDocument = runCatching {
+                app.get(nextUrl, headers = pageHeaders()).document
+            }.getOrNull() ?: break
+            currentPage = nextPage.first
         }
 
         val episodeLinks = seriesDocuments
