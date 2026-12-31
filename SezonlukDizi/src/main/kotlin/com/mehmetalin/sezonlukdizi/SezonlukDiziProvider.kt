@@ -180,9 +180,12 @@ class SezonlukDiziProvider : MainAPI() {
         var found = false
         for (language in listOf("1" to "Altyazı", "0" to "Dublaj")) {
             val alternatives = runCatching {
-                JSONObject(app.post("$mainUrl/ajax/dataAlternatif22.asp",
+                val ajaxResponse = app.post("$mainUrl/ajax/dataAlternatif22.asp",
                     headers = headers(data).plus("X-Requested-With" to "XMLHttpRequest"),
-                    data = mapOf("bid" to bid, "dil" to language.first)).text)
+                    data = mapOf("bid" to bid, "dil" to language.first))
+                val ajaxBytes = ajaxResponse.body?.bytes() ?: ByteArray(0)
+                val ajaxText = String(ajaxBytes, java.nio.charset.Charset.forName("windows-1254"))
+                JSONObject(ajaxText)
             }.getOrNull() ?: continue
             // Use the actual source array; the site's status field is not consistent.
             val rows = alternatives.optJSONArray("data") ?: continue
@@ -194,8 +197,9 @@ class SezonlukDiziProvider : MainAPI() {
                         headers = headers(data).plus("X-Requested-With" to "XMLHttpRequest"),
                         data = mapOf("id" to row.optString("id")))
                 }.getOrNull() ?: continue
-                val embedHtml = embedResponse.text
-                val src = embedResponse.document.selectFirst("iframe")?.attr("src")?.trim()
+                val embedBytes = embedResponse.body?.bytes() ?: ByteArray(0)
+                val embedHtml = String(embedBytes, java.nio.charset.Charset.forName("windows-1254"))
+                val src = Jsoup.parse(embedHtml).selectFirst("iframe")?.attr("src")?.trim()
                     ?.takeIf { it.isNotBlank() }
                     ?: Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                         .find(embedHtml)?.groupValues?.getOrNull(1).orEmpty()
