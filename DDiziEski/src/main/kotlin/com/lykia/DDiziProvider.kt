@@ -179,6 +179,19 @@ class DDiziProvider : MainAPI() {
         Log.d("DDizi:", "Parsed title: $title, Season: $seasonNumber (default: 1), Episode: $episodeNumber, Final: $isSeasonFinal")
         
         val posterImg = document.selectFirst("div.afis img, img.afis, img.img-back, img.img-back-cat")
+        fun episodePoster(element: Element): String? {
+            val image = element.selectFirst("img") ?: element.parent()?.selectFirst("img")
+                ?: element.parent()?.parent()?.selectFirst("img")
+            val raw = image?.let { img ->
+                listOf("data-src", "data-original", "data-lazy-src", "data-original-src", "src")
+                    .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
+                    ?: image.attr("srcset").substringBefore(',').trim().substringBefore(' ').takeIf { it.isNotBlank() }
+            } ?: posterImg?.let { img ->
+                listOf("data-src", "data-original", "data-lazy-src", "src")
+                    .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
+            }
+            return raw?.let { fixUrlNull(it) }
+        }
 
         val allEpisodes = mutableListOf<Episode>()
         var currentPage = 0
@@ -215,13 +228,7 @@ class DDiziProvider : MainAPI() {
                     this.season = epSeasonNumber
                     this.episode = epEpisodeNumber
                     this.description = epDescription
-                    posterUrl = when {
-                        posterImg?.hasAttr("data-src") == true -> fixUrlNull(posterImg.attr("data-src"))
-                        posterImg?.hasAttr("data-original") == true -> fixUrlNull(posterImg.attr("data-original"))
-                        posterImg?.hasAttr("data-lazy-src") == true -> fixUrlNull(posterImg.attr("data-lazy-src"))
-                        posterImg?.hasAttr("src") == true -> fixUrlNull(posterImg.attr("src"))
-                        else -> null
-                    }
+                    posterUrl = episodePoster(ep)
                 }
             }
 
