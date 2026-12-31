@@ -254,11 +254,18 @@ class DDiziProvider : MainAPI() {
                 }
             )
         }
-        val poster = when {
-            posterImg?.hasAttr("data-src") == true -> fixUrlNull(posterImg.attr("data-src"))
-            posterImg?.hasAttr("src") == true -> fixUrlNull(posterImg.attr("src"))
-            else -> null
-        }
+        val poster = sequenceOf(
+            posterImg?.let { img ->
+                listOf("data-src", "data-original", "data-lazy-src", "data-original-src", "src")
+                    .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
+            },
+            document.selectFirst("meta[property=og:image]")?.attr("content"),
+            document.selectFirst("meta[name=twitter:image]")?.attr("content"),
+            document.selectFirst(".bolumler img, .sezonlar img, .dizi-arsiv img, .dizi-boxpost-cat img")?.let { img ->
+                listOf("data-src", "data-original", "data-lazy-src", "src")
+                    .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
+            }
+        ).filterNotNull().firstOrNull { it.isNotBlank() && !it.startsWith("data:") }?.let { fixUrlNull(it) }
         
         val plot = document.selectFirst("div.dizi-aciklama, div.aciklama, p")?.text()?.trim()
         
@@ -266,6 +273,14 @@ class DDiziProvider : MainAPI() {
         Log.d("DDizi:", "Comment count: $commentCount")
 
         Log.d("DDizi:", "Loaded title: $title, poster: $poster")
+
+        // The Continue Watching screen may rebuild its entry from the episode URL.
+        // Backfill artwork for episode objects that did not have a card thumbnail.
+        allEpisodes.forEach { episodeItem ->
+            if (episodeItem.posterUrl.isNullOrBlank()) {
+                episodeItem.posterUrl = poster
+            }
+        }
 
         if (allEpisodes.isEmpty()) {
             try {
