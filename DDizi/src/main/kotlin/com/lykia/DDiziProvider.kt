@@ -157,6 +157,9 @@ class DDiziProvider : MainAPI() {
                 name = episodeTitle
                 this.season = season
                 episode = number
+                // Reuse the series artwork as the episode thumbnail so the
+                // CloudStream episode list does not show empty poster slots.
+                posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             }
         }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE }).toMutableList()
 
