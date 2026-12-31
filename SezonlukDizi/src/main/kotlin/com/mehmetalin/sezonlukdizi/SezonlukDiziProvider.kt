@@ -95,8 +95,9 @@ class SezonlukDiziProvider : MainAPI() {
         val seriesUrl = if (isEpisode) {
             requested.selectFirst("a[href*='/diziler/']")?.let { fixUrl(it.attr("href")) }
                 ?: run {
-                    val slug = url.substringAfter("$mainUrl/").substringBefore("/")
-                        .substringBefore(Regex("""-\d+-sezon-""").find(url)?.value ?: "\u0000")
+                    val pathSlug = url.substringAfter("$mainUrl/").substringBefore("/")
+                    val marker = Regex("""-\d+-sezon-""").find(pathSlug)?.range?.first
+                    val slug = marker?.let { pathSlug.substring(0, it) } ?: pathSlug
                     "$mainUrl/diziler/$slug.html"
                 }
         } else url
