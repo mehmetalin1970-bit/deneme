@@ -3,6 +3,6 @@
   "description": "CloudStream eklenti deneme deposu. Eklentiler test edilmeden ana depoya aktarılmaz.",
   "manifestVersion": 1,
   "pluginLists": [
-    "https://raw.githubusercontent.com/mehmetalin1970-bit/deneme/main/plugins.json"
+    "https://raw.githubusercontent.com/mehmetalin1970-bit/deneme/builds/plugins.json"
   ]
 }
