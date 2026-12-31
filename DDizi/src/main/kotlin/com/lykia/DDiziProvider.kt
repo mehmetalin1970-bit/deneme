@@ -172,44 +172,147 @@ class DDiziProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
+        
         val document = app.get(data, headers = pageHeaders()).document
-        val candidates = linkedSetOf<String>()
+        
+        try {
+            val ogVideo = document.selectFirst("meta[property=og:video]")?.attr("content")
+            if (!ogVideo.isNullOrEmpty()) {
+                
+                
+                val playerDoc = app.get(
+                    ogVideo, 
+                    headers = pageHeaders() + mapOf("Referer" to data)
+                ).document
+                val scripts = playerDoc.select("script")
+                
+                scripts.forEach { script ->
+                    val content = script.html()
+                    if (content.contains("jwplayer") && content.contains("sources")) {
+                        
+                        
+                        val sourcesRegex = Regex("""sources:\s*\[\s*\{(.*?)\}\s*,?\s*\]""", RegexOption.DOT_MATCHES_ALL)
+                        val sourcesMatch = sourcesRegex.find(content)
+                        
+                        if (sourcesMatch != null) {
+                            val fileRegex = Regex("""file:\s*["'](.*?)["']""")
+                            val fileMatch = fileRegex.find(sourcesMatch.groupValues[1])
+                            
+                            if (fileMatch != null) {
+                                val fileUrl = fileMatch.groupValues[1].replace("\\/", "/")
+                                
+                                
+                                val fileType = when {
+                                    fileUrl.contains(".m3u8") || fileUrl.contains("hls") || fileUrl.contains("master.txt") -> "hls"
+                                    else -> "mp4"
+                                }
+                                
+                                val qualityRegex = Regex("""label:\s*["'](.*?)["']""")
+                                val qualityMatch = qualityRegex.find(sourcesMatch.groupValues[1])
+                                val quality = qualityMatch?.groupValues?.get(1) ?: "Auto"
+                                
+                                
+                                
+                                val videoHeaders = if (fileUrl.contains("master.txt")) {
+                                    mapOf(
+                                        "accept" to "*/*",
+                                        "accept-language" to "tr-TR,tr;q=0.5",
+                                        "cache-control" to "no-cache",
+                                        "pragma" to "no-cache",
+                                        "sec-ch-ua" to "\"Chromium\";v=\"134\", \"Not:A-Brand\";v=\"24\"",
+                                        "sec-ch-ua-mobile" to "?0",
+                                        "sec-ch-ua-platform" to "\"Windows\"",
+                                        "sec-fetch-dest" to "empty",
+                                        "sec-fetch-mode" to "cors",
+                                        "sec-fetch-site" to "cross-site",
+                                        "user-agent" to (pageHeaders()["User-Agent"] ?: "Mozilla/5.0"),
+                                        "referer" to ogVideo 
+                                    )
+                                } else {
+                                    pageHeaders() + mapOf("Referer" to ogVideo)
+                                }
+                                
+                                
 
-        document.select("iframe[src], iframe[data-src]").forEach {
-            val src = it.attr("src").ifBlank { it.attr("data-src") }
-            if (src.isNotBlank()) candidates.add(fixUrl(src))
-        }
-        document.select("video[src], video source[src], source[src]").forEach {
-            val src = it.attr("src")
-            if (src.isNotBlank()) candidates.add(fixUrl(src))
-        }
-        document.select("a[href*=/player/oynat/]").forEach {
-            val href = it.attr("href")
-            if (href.isNotBlank()) candidates.add(fixUrl(href))
-        }
+                                val twimg = fileUrl.contains("video.twimg.com")
+                                val linkHeaders = if (twimg) videoHeaders - "referer" else videoHeaders
+                                val linkReferer = if (twimg) "" else ogVideo
 
-        var resolved = false
-        for (candidate in candidates) {
-            try {
-                if (candidate.contains("/player/oynat/")) {
-                    val playerDoc = app.get(candidate, headers = pageHeaders()).document
-                    val playerSources = linkedSetOf<String>()
-                    playerDoc.select("iframe[src], iframe[data-src], video[src], source[src]").forEach {
-                        val src = it.attr("src").ifBlank { it.attr("data-src") }
-                        if (src.isNotBlank()) playerSources.add(fixUrl(src))
+                                callback.invoke(
+                                    ExtractorLink(
+                                        source = name,
+                                        name = "$name - $quality",
+                                        url = fileUrl,
+                                        referer = linkReferer,
+                                        quality = getQualityFromName(quality),
+                                        headers = linkHeaders,
+                                        type = if (fileType == "hls") ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                                    )
+                                )
+                                if (fileType == "hls") {
+                                    try {
+                                        
+                                        M3u8Helper.generateM3u8(
+                                            name,
+                                            fileUrl,
+                                            linkReferer,
+                                            headers = linkHeaders
+                                        ).forEach(callback)
+                                    } catch (e: Exception) {
+                                        
+                                        
+                                        if (fileUrl.contains("master.txt")) {
+                                            try {
+                                                
+                                                val masterContent = app.get(fileUrl, headers = linkHeaders).text
+                                                
+                                                
+                                                val m3u8Regex = Regex("""(https?://.*?\.m3u8[^"\s]*)""")
+                                                val m3u8Matches = m3u8Regex.findAll(masterContent)
+                                                
+                                                m3u8Matches.forEach { m3u8Match ->
+                                                    val m3u8Url = m3u8Match.groupValues[1]
+                                                    
+                                                    
+                                                    val m3u8Quality = when {
+                                                        m3u8Url.contains("1080") -> "1080p"
+                                                        m3u8Url.contains("720") -> "720p"
+                                                        m3u8Url.contains("480") -> "480p"
+                                                        m3u8Url.contains("360") -> "360p"
+                                                        else -> "Auto"
+                                                    }
+                                                    
+                                                    callback.invoke(
+                                                        ExtractorLink(
+                                                            source = name,
+                                                            name = "$name - $m3u8Quality",
+                                                            url = m3u8Url,
+                                                            referer = linkReferer,
+                                                            quality = getQualityFromName(m3u8Quality),
+                                                            headers = linkHeaders,
+                                                            type = ExtractorLinkType.M3U8
+                                                        )
+                                                    )
+                                                }
+                                            } catch (e2: Exception) {
+                                                
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    for (source in playerSources) {
-                        loadExtractor(source, data, subtitleCallback, callback)
-                        resolved = true
-                    }
-                } else {
-                    loadExtractor(candidate, data, subtitleCallback, callback)
-                    resolved = true
                 }
-            } catch (_: Exception) {
-                // A page can contain inactive or advertising frames; continue with the next source.
+                
+                loadExtractor(ogVideo, data, subtitleCallback, callback)
             }
+        } catch (e: Exception) {
+            
         }
-        return resolved
+        
+
+        return true
     }
+
 }
