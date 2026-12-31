@@ -92,12 +92,23 @@ class DDiziProvider : MainAPI() {
     }
 
 
+    private fun episodeImageUrl(element: Element?): String? {
+        val image = element?.selectFirst("img") ?: element?.parent()?.selectFirst("img")
+            ?: element?.parent()?.parent()?.selectFirst("img")
+        val raw = image?.let { img ->
+            listOf("data-src", "data-original", "data-lazy-src", "data-original-src", "src")
+                .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
+                ?: image.attr("srcset").substringBefore(',').trim().substringBefore(' ').takeIf { it.isNotBlank() }
+        }
+        return raw?.let { runCatching { fixUrl(it) }.getOrNull() }
+    }
+
     /**
      * Collect episode links from the same dedicated containers used by DDizi-Eski.
      * The container scope already excludes the global episode sidebar, so an
      * additional series-slug filter is unnecessary and can hide valid early seasons.
      */
-    private fun getSeriesEpisodeLinks(document: org.jsoup.nodes.Document, seriesUrl: String): List<Pair<String, String>> {
+    private fun getSeriesEpisodeLinks(document: org.jsoup.nodes.Document, seriesUrl: String): List<Triple<String, String, String?>> {
         return document.select(
             "div.bolumler a[href], div.sezonlar a[href], div.dizi-arsiv a[href], div.dizi-boxpost-cat a[href]"
         ).mapNotNull { link ->
@@ -105,7 +116,7 @@ class DDiziProvider : MainAPI() {
             if (!href.contains("/izle/")) return@mapNotNull null
 
             val title = link.text().trim().ifBlank { link.attr("title").trim() }
-            if (title.isBlank()) null else href to title
+            if (title.isBlank()) null else Triple(href, title, episodeImageUrl(link))
         }.distinctBy { it.first }
     }
 
@@ -154,7 +165,7 @@ class DDiziProvider : MainAPI() {
             .flatMap { getSeriesEpisodeLinks(it, url) }
             .distinctBy { it.first }
 
-        val episodes = episodeLinks.map { (episodeUrl, episodeTitle) ->
+        val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
             val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
                 .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
             val number = Regex("(\\d+)\\s*\\.?\\s*Bölüm", RegexOption.IGNORE_CASE)
@@ -163,9 +174,9 @@ class DDiziProvider : MainAPI() {
                 name = episodeTitle
                 this.season = season
                 episode = number
-                // Reuse the series artwork as the episode thumbnail so the
-                // CloudStream episode list does not show empty poster slots.
-                posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
+                // Prefer the actual thumbnail attached to this episode card;
+                // fall back to the series artwork when the card has no image.
+                posterUrl = episodePoster ?: poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             }
         }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE }).toMutableList()
 
