@@ -1,2 +1,2 @@
 rootProject.name = "DenemeCloudStream"
-include(":DDizi", ":DDiziEski")
+include(":DDizi", ":DDiziEski", ":SezonlukDizi")
