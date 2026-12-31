@@ -35,11 +35,11 @@ subprojects {
 
     cloudstream {
         setRepo("https://github.com/${System.getenv("GITHUB_REPOSITORY") ?: "mehmetalin1970-bit/deneme"}")
-        authors = listOf("JustSadY")
+        authors = listOf("mehmetalin1970-bit")
     }
 
     android {
-        namespace = "com.lykia"
+        namespace = "com.mehmetalin.ddizi"
         defaultConfig {
             minSdk = 21
             compileSdkVersion(35)
