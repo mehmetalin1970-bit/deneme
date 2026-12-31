@@ -125,25 +125,33 @@ class DDiziProvider : MainAPI() {
         // Match DDizi-Eski's proven episode-title lookup: some DDizi episode pages
         // expose the season/episode label in the dizi-boxpost-cat link, not h1/h2.
         // Rebuild trigger: retain the DDizi-Eski-compatible season label lookup.
-        val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")?.text()?.trim()
+        // Prefer the page's own heading. The first dizi-boxpost-cat link can be
+        // the newest episode (e.g. Berlin 1x08), even when the opened URL is 1x01.
+        val heading = document.selectFirst("h1, h2")?.text()?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: document.title().substringBefore("|").trim()
+            ?: document.title().substringBefore("|").trim().ifBlank {
+                document.selectFirst("div.dizi-boxpost-cat a")?.text()?.trim().orEmpty()
+            }
 
-        // Parse the series title and Sxx/Bxx metadata the same way as DDizi-Eski.
-        // CloudStream uses Episode.season and Episode.episode for the Continue Watching badge.
-        val seasonRegex = Regex("""(\\d+)\\.?\\s*Sezon""", RegexOption.IGNORE_CASE)
-        val episodeRegex = Regex("""(\\d+)\\.?\\s*Bölüm""", RegexOption.IGNORE_CASE)
+        // Read season/episode from the opened episode URL first; this is authoritative
+        // when the page also lists the series' newest episode in its sidebar.
+        val seasonRegex = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
+        val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
+        val urlEpisodeMatch = Regex("""-(\d+)-sezon-(\d+)-bolum(?:-|\\.|$)""", RegexOption.IGNORE_CASE)
+            .find(url.substringBefore("?"))
         val seasonMatch = seasonRegex.find(heading)
         val episodeMatch = episodeRegex.find(heading)
-        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-        val episodeNumber = episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val seasonNumber = urlEpisodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        val episodeNumber = urlEpisodeMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
+            ?: episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
         var seriesTitle = heading
         if (seasonMatch != null) {
             seriesTitle = heading.substringBefore(seasonMatch.value).trim()
         } else if (episodeMatch != null) {
             seriesTitle = heading.substringBefore(episodeMatch.value).trim()
         }
-        seriesTitle = seriesTitle.replace(Regex("""^\\d+\\.?\\s*"""), "").trim()
+        seriesTitle = seriesTitle.replace(Regex("""^\d+\.?\s*"""), "").trim()
         if (seriesTitle.isBlank()) seriesTitle = heading
         // Episode detail pages often expose their artwork through OG/Twitter
         // metadata or the episode-card containers rather than the series poster box.
