@@ -104,11 +104,24 @@ class DDiziProvider : MainAPI() {
             .lowercase()
         if (seriesSlug.isBlank()) return emptyList()
 
-        return document.select("a[href*=/izle/]").mapNotNull { link ->
-            val href = fixUrl(link.attr("href"))
-            val episodePath = href.substringBefore("?").substringBefore("#").substringAfter("/izle/", "")
-            val episodeSlug = episodePath.substringAfter('/', "").substringBefore('/').lowercase()
-            if (episodeSlug.isBlank() || !episodeSlug.startsWith(seriesSlug)) return@mapNotNull null
+        // Use the same episode containers as DDizi-Eski. Do not scan the whole
+        // page: global/sidebar episode links can belong to unrelated series.
+        val episodeSelectors = "div.bolumler a[href], div.sezonlar a[href], div.dizi-arsiv a[href], div.dizi-boxpost-cat a[href]"
+        return document.select(episodeSelectors).mapNotNull { link ->
+            val rawHref = link.attr("href")
+            if (!rawHref.contains("/izle/")) return@mapNotNull null
+
+            val href = fixUrl(rawHref)
+            val episodePath = href.substringBefore("?").substringBefore("#")
+                .substringAfter("/izle/", "")
+                .trim('/')
+            if (episodePath.isBlank()) return@mapNotNull null
+
+            // DDizi uses both /izle/<series-slug>... and /izle/<id>/<series-slug>...
+            // Check every path segment instead of dropping the only segment.
+            val belongsToSeries = episodePath.split("/")
+                .any { segment -> segment.lowercase().startsWith(seriesSlug) }
+            if (!belongsToSeries) return@mapNotNull null
 
             val title = link.text().trim().ifBlank { link.attr("title").trim() }
             if (title.isBlank()) null else href to title
