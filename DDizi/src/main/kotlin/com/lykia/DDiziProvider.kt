@@ -196,16 +196,15 @@ class DDiziProvider : MainAPI() {
         // points to the page being loaded, so sidebar episode links cannot
         // overwrite the current season/episode metadata.
         val currentUrlKey = url.substringBefore("?").trimEnd('/')
-        val episodeLinks = seriesDocuments
-            .flatMap { getSeriesEpisodeLinks(it, url) }
-            .filter { (episodeUrl, _, _) ->
-                if (url.contains("/izle/")) {
-                    episodeUrl.substringBefore("?").trimEnd('/') == currentUrlKey
-                } else {
-                    true
-                }
-            }
-            .distinctBy { it.first }
+        val episodeLinks = if (url.contains("/izle/")) {
+            // Match DDizi-Eski: a directly opened episode is represented by
+            // the single fallback Episode below, parsed from fullTitle.
+            emptyList()
+        } else {
+            seriesDocuments
+                .flatMap { getSeriesEpisodeLinks(it, url) }
+                .distinctBy { it.first }
+        }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
             val titleSeason = Regex("""(\\d+)\\.?\\s*Sezon""", RegexOption.IGNORE_CASE)
