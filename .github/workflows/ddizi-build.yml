@@ -39,6 +39,12 @@ jobs:
           mkdir -p /tmp/ddizi-build
           cp DDizi/build/*.cs3 /tmp/ddizi-build/
           cp build/plugins.json /tmp/ddizi-build/
+      - name: Test paketini artifact olarak sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: DDizi-ozgun-test
+          path: /tmp/ddizi-build/*
+          if-no-files-found: error
       - name: Derlemeyi builds dalına yayınla
         if: github.ref == 'refs/heads/main'
         run: |
