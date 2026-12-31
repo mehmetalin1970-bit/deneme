@@ -215,6 +215,13 @@ class DDiziProvider : MainAPI() {
                     this.season = epSeasonNumber
                     this.episode = epEpisodeNumber
                     this.description = epDescription
+                    posterUrl = when {
+                        posterImg?.hasAttr("data-src") == true -> fixUrlNull(posterImg.attr("data-src"))
+                        posterImg?.hasAttr("data-original") == true -> fixUrlNull(posterImg.attr("data-original"))
+                        posterImg?.hasAttr("data-lazy-src") == true -> fixUrlNull(posterImg.attr("data-lazy-src"))
+                        posterImg?.hasAttr("src") == true -> fixUrlNull(posterImg.attr("src"))
+                        else -> null
+                    }
                 }
             }
 
