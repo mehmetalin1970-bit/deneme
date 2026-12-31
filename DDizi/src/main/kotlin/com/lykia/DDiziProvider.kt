@@ -19,9 +19,9 @@ class DDiziProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.TvSeries)
 
     override val mainPage = mainPageOf(
-        "$mainUrl/yeni-eklenenler" to "Yeni Eklenenler",
-        "$mainUrl/eski-diziler" to "Eski Diziler",
-        "$mainUrl/yabanci-diziler" to "Yabancı Diziler"
+        "$mainUrl/yeni-eklenenler11" to "Yeni Eklenenler",
+        "$mainUrl/eski.diziler" to "Eski Diziler",
+        "$mainUrl/yabanci-dizi-izle2" to "Yabancı Diziler"
     )
 
     private fun pageHeaders() = mapOf(
