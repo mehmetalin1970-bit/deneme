@@ -127,7 +127,27 @@ class DDiziProvider : MainAPI() {
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
-        val episodeLinks = getSeriesEpisodeLinks(document, url)
+        // DDizi lists only the newest episodes on the first series page.
+        // Older seasons are available through the series pagination (/sayfa-N).
+        // Read every pagination page so the season selector includes the full series.
+        val seriesDocuments = mutableListOf(document)
+        val seriesBase = url.substringBefore("?").trimEnd('/')
+        val paginationUrls = document.select("a[href]")
+            .map { fixUrl(it.attr("href")) }
+            .filter { it.startsWith("$seriesBase/sayfa-") }
+            .distinct()
+
+        paginationUrls.forEach { pageUrl ->
+            runCatching {
+                app.get(pageUrl, headers = pageHeaders()).document
+            }.getOrNull()?.let { pageDocument ->
+                seriesDocuments.add(pageDocument)
+            }
+        }
+
+        val episodeLinks = seriesDocuments
+            .flatMap { getSeriesEpisodeLinks(it, url) }
+            .distinctBy { it.first }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle) ->
             val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
