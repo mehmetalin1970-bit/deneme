@@ -35,9 +35,10 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          gradle :DDizi:make makePluginsJson
+          gradle :DDizi:make :DDiziEski:make makePluginsJson
           mkdir -p /tmp/ddizi-build
           cp DDizi/build/*.cs3 /tmp/ddizi-build/
+          cp DDiziEski/build/*.cs3 /tmp/ddizi-build/
           cp build/plugins.json /tmp/ddizi-build/
       - name: Test paketini artifact olarak sakla
         uses: actions/upload-artifact@v4
