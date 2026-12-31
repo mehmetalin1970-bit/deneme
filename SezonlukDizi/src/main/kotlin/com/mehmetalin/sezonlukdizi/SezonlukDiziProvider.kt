@@ -201,12 +201,20 @@ class SezonlukDiziProvider : MainAPI() {
                         .find(embedHtml)?.groupValues?.getOrNull(1).orEmpty()
                 if (src.isBlank() || src.contains("recaptcha", true)) continue
                 val iframe = fixUrl(src)
-                if (iframe.contains("/e/") && resolveByse(iframe, hostName, callback)) {
-                    found = true
-                    continue
+                val host = row.optString("baslik").lowercase()
+                val resolved = when {
+                    host.contains("vidmoly") -> resolveVidmoly(iframe, hostName, callback)
+                    host.contains("sibnet") -> resolveSibnet(iframe, hostName, callback)
+                    host.contains("videosoft") || host.contains("videoseyred") -> resolveVideoSoft(iframe, hostName, callback)
+                    host.contains("ok.ru") || host.contains("okru") || host.contains("odnoklassniki") -> resolveOkru(iframe, hostName, callback)
+                    host.contains("streamruby") -> resolveStreamruby(iframe, hostName, callback)
+                    host.contains("abstream") -> resolveAbstream(iframe, hostName, callback)
+                    iframe.contains("/e/") -> resolveByse(iframe, hostName, callback)
+                    isPixeldrain(iframe) -> resolvePixeldrain(iframe, hostName, callback)
+                    else -> false
                 }
-                if (isPixeldrain(iframe)) {
-                    if (resolvePixeldrain(iframe, hostName, callback)) found = true
+                if (resolved) {
+                    found = true
                     continue
                 }
                 runCatching {
@@ -293,4 +301,115 @@ class SezonlukDiziProvider : MainAPI() {
             true
         }.getOrDefault(false)
     }
+
+    private fun normalizeEmbedUrl(url: String): String = when {
+        url.startsWith("//") -> "https:$url"
+        url.startsWith("http://", true) -> "https://" + url.substringAfter("://")
+        else -> url
+    }
+
+    private fun mediaUrl(html: String): String? =
+        Regex("""file\\s*:\\s*["']([^"']+\\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)
+            ?: Regex("""["'](https?://[^"']+\\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)
+
+    private suspend fun emitResolved(
+        source: String, name: String, url: String, referer: String,
+        callback: (ExtractorLink) -> Unit, type: ExtractorLinkType = ExtractorLinkType.M3U8
+    ) {
+        if (url.isBlank()) return
+        callback(newExtractorLink(source = source, name = name, url = url, type = type) {
+            this.referer = referer
+            headers = mapOf("User-Agent" to headers(referer).getValue("User-Agent"))
+        })
+    }
+
+    private suspend fun resolveVidmoly(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val page = app.get(embed, headers = headers("$mainUrl/"))
+            val video = mediaUrl(page.text) ?: return false
+            val origin = runCatching { java.net.URI(page.url).let { "${it.scheme}://${it.host}/" } }
+                .getOrDefault("https://vidmoly.biz/")
+            emitResolved("VidMoly", name, video, origin, callback)
+            true
+        }.getOrDefault(false)
+
+    private suspend fun resolveSibnet(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val html = app.get(embed, headers = headers("$mainUrl/")).text
+            val path = Regex("""player\\.src\\(\\[\\{\\s*src:\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1) ?: return false
+            val video = if (path.startsWith("http")) path else "https://video.sibnet.ru$path"
+            emitResolved("Sibnet", name, video, embed, callback, ExtractorLinkType.VIDEO)
+            true
+        }.getOrDefault(false)
+
+    private suspend fun resolveVideoSoft(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val uri = java.net.URI(embed)
+            val origin = "${uri.scheme}://${uri.host}"
+            val html = app.get(embed, headers = headers("$origin/")).text
+            val playlist = Regex("""playlistUrl\\s*=\\s*["'](/playlist/\\d+\\.json)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1) ?: return false
+            val json = app.get(origin + playlist, headers = headers(embed)).text
+            val root = org.json.JSONArray(json)
+            val first = root.optJSONObject(0) ?: return false
+            val sources = first.optJSONArray("sources") ?: return false
+            var selected: JSONObject? = null
+            for (i in 0 until sources.length()) {
+                val item = sources.optJSONObject(i) ?: continue
+                if (item.optString("type").contains("mpegurl", true)) { selected = item; break }
+                if (selected == null) selected = item
+            }
+            val video = selected?.optString("file").orEmpty()
+            if (video.isBlank()) return false
+            emitResolved("VideoSoft", name, video, "$origin/", callback)
+            true
+        }.getOrDefault(false)
+
+    private suspend fun resolveOkru(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val html = app.get(embed, headers = headers("$mainUrl/")).text
+            val raw = Regex("""data-options=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1) ?: return false
+            val decoded = raw.replace("&quot;", "\"").replace("&#34;", "\"")
+                .replace("&#039;", "'").replace("&apos;", "'")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+            val options = JSONObject(decoded)
+            val metadata = options.optJSONObject("flashvars")?.optString("metadata").orEmpty()
+            if (metadata.isBlank()) return false
+            val meta = JSONObject(metadata)
+            var video = meta.optString("hlsManifestUrl")
+            if (video.isBlank()) {
+                val videos = meta.optJSONArray("videos") ?: return false
+                video = videos.optJSONObject(videos.length() - 1)?.optString("url").orEmpty()
+            }
+            if (video.isBlank()) return false
+            emitResolved("OK.ru", name, video, "", callback)
+            true
+        }.getOrDefault(false)
+
+    private suspend fun resolveStreamruby(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val html = app.get(embed, headers = headers("$mainUrl/")).text
+            val video = mediaUrl(html) ?: return false
+            emitResolved("Streamruby", name, video, embed, callback)
+            true
+        }.getOrDefault(false)
+
+    private suspend fun resolveAbstream(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
+        runCatching {
+            val embed = normalizeEmbedUrl(url)
+            val html = app.get(embed, headers = headers("$mainUrl/")).text
+            val video = mediaUrl(html) ?: return false
+            emitResolved("ABStream", name, video, "https://abstream.to/", callback)
+            true
+        }.getOrDefault(false)
+
 }
