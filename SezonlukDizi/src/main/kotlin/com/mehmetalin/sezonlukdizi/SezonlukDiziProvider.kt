@@ -138,9 +138,20 @@ class SezonlukDiziProvider : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val document = app.get(url, headers = headers()).document
+        val requestedDocument = app.get(url, headers = headers()).document
         val isEpisode = seasonSlugRegex.containsMatchIn(url)
-        val heading = document.selectFirst("h1, h2")?.text()?.trim().orEmpty()
+        val parentSeriesUrl = if (isEpisode) {
+            requestedDocument.selectFirst("a[href*='/diziler/']")?.attr("href")
+                ?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
+        } else null
+        val document = if (parentSeriesUrl != null) {
+            runCatching { app.get(parentSeriesUrl, headers = headers(url)).document }
+                .getOrNull() ?: requestedDocument
+        } else requestedDocument
+        val headingDocument = if (isEpisode) requestedDocument else document
+        val heading = headingDocument.selectFirst("h1, h2")?.text()?.trim().orEmpty()
+            .ifBlank { headingDocument.title().substringBefore("|").trim() }
+        val seriesHeading = document.selectFirst("h1, h2")?.text()?.trim().orEmpty()
             .ifBlank { document.title().substringBefore("|").trim() }
         val season = seasonRegex.find(heading)?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?: seasonSlugRegex.find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -148,9 +159,9 @@ class SezonlukDiziProvider : MainAPI() {
             ?: seasonSlugRegex.find(url)?.groupValues?.getOrNull(2)?.toIntOrNull()
 
         val title = if (isEpisode) {
-            heading.substringBefore(seasonRegex).substringBefore(episodeRegex).trim()
-                .ifBlank { document.selectFirst("a[href*='/diziler/']")?.text()?.trim() ?: heading }
-        } else heading
+            seriesHeading.substringBefore(seasonRegex).substringBefore(episodeRegex).trim()
+                .ifBlank { seriesHeading }
+        } else seriesHeading
 
         val poster = document.selectFirst("meta[property=og:image]")?.attr("content")
             ?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
@@ -189,9 +200,7 @@ class SezonlukDiziProvider : MainAPI() {
             throw ErrorLoadingException("SezonlukDizi sayfasında bölüm bağlantısı bulunamadı.")
         }
 
-        val seriesUrl = if (isEpisode) {
-            document.selectFirst("a[href*='/diziler/']")?.attr("href")?.let { fixUrl(it) } ?: url
-        } else url
+        val seriesUrl = if (isEpisode) parentSeriesUrl ?: url else url
 
         return newTvSeriesLoadResponse(title, seriesUrl, TvType.TvSeries, episodes) {
             posterUrl = poster
