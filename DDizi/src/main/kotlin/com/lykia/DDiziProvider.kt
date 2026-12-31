@@ -125,16 +125,23 @@ class DDiziProvider : MainAPI() {
         val heading = document.selectFirst("h1")?.text()?.trim()
             ?: document.selectFirst("h2")?.text()?.trim()
             ?: document.title().substringBefore("|").trim()
+        // Episode detail pages often expose their artwork through OG/Twitter
+        // metadata or the episode-card containers rather than the series poster box.
         val posterImage = document.selectFirst(
-            "div.afis img, img.afis, img.img-back, img.img-back-cat, .dizi-afis img, .poster img"
+            "div.afis img, img.afis, img.img-back, img.img-back-cat, .dizi-afis img, .poster img, " +
+                ".bolumler img, .sezonlar img, .dizi-arsiv img, .dizi-boxpost-cat img, .episode img, .bolum img"
         )
-        val poster = posterImage?.let { image ->
-            listOf("data-src", "data-original", "data-lazy-src", "src")
-                .firstNotNullOfOrNull { attribute ->
-                    image.attr(attribute).takeIf { it.isNotBlank() && !it.startsWith("data:") }
-                }
-        } ?: document.selectFirst("meta[property=og:image]")?.attr("content")
-            ?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+        val poster = sequenceOf(
+            posterImage?.let { image ->
+                listOf("data-src", "data-original", "data-lazy-src", "data-original-src", "src")
+                    .firstNotNullOfOrNull { attribute ->
+                        image.attr(attribute).takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                    } ?: image.attr("srcset").substringBefore(',').trim().substringBefore(' ')
+                        .takeIf { it.isNotBlank() }
+            },
+            document.selectFirst("meta[property=og:image]")?.attr("content"),
+            document.selectFirst("meta[name=twitter:image]")?.attr("content")
+        ).filterNotNull().firstOrNull { it.isNotBlank() && !it.startsWith("data:") }
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
 
@@ -190,6 +197,7 @@ class DDiziProvider : MainAPI() {
                 this.season = season
                 episode = number
                 this.description = description
+                posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             })
         }
 
