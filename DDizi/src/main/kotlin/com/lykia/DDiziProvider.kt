@@ -197,6 +197,14 @@ class DDiziProvider : MainAPI() {
             throw ErrorLoadingException("DDizi sayfasında bölüm bağlantısı bulunamadı.")
         }
 
+        // CloudStream's Continue Watching entry can reload the episode URL directly.
+        // Ensure that single-episode fallback objects also carry the page artwork.
+        episodes.forEach { episodeItem ->
+            if (episodeItem.posterUrl.isNullOrBlank()) {
+                episodeItem.posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
+            }
+        }
+
         return newTvSeriesLoadResponse(heading, url, TvType.TvSeries, episodes) {
             val availableSeasons = episodes.mapNotNull { it.season }.distinct().sorted()
             addSeasonNames(availableSeasons.map { seasonNumber -> SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon") })
