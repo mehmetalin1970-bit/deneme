@@ -178,7 +178,13 @@ class SezonlukDiziProvider : MainAPI() {
         ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.firstOrNull().orEmpty()
         if (bid.isBlank()) return false
         var found = false
-        for (language in listOf("1" to "Altyazı", "0" to "Dublaj")) {
+        val pageHtml = response.text
+        val languages = buildList {
+            if (Regex("""data-dil=["']1["']""").containsMatchIn(pageHtml)) add("1" to "Altyazı")
+            if (Regex("""data-dil=["']0["']""").containsMatchIn(pageHtml)) add("0" to "Dublaj")
+            if (isEmpty()) { add("1" to "Altyazı"); add("0" to "Dublaj") }
+        }
+        for (language in languages) {
             val alternatives = runCatching {
                 val ajaxResponse = app.post("$mainUrl/ajax/dataAlternatif22.asp",
                     headers = headers(data).plus("X-Requested-With" to "XMLHttpRequest"),
@@ -189,8 +195,17 @@ class SezonlukDiziProvider : MainAPI() {
             }.getOrNull() ?: continue
             // Use the actual source array; the site's status field is not consistent.
             val rows = alternatives.optJSONArray("data") ?: continue
-            for (i in 0 until rows.length()) {
-                val row = rows.optJSONObject(i) ?: continue
+            val orderedRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .filter { it.optString("id").isNotBlank() && it.optString("baslik").isNotBlank() }
+                .sortedByDescending { it.optInt("kalite", 0) }
+                .filter { row ->
+                    val host = row.optString("baslik").lowercase()
+                    host.contains("vidmoly") || host.contains("filemoon") || host.contains("sibnet") ||
+                    host.contains("videosoft") || host.contains("videoseyred") || host.contains("ok.ru") ||
+                    host.contains("okru") || host.contains("odnoklassniki") || host.contains("streamruby") ||
+                    host.contains("abstream")
+                }.take(4)
+            for (row in orderedRows) {
                 val hostName = language.second + " - " + row.optString("baslik")
                 val embedResponse = runCatching {
                     app.post("$mainUrl/ajax/dataEmbed22.asp",
@@ -396,12 +411,29 @@ class SezonlukDiziProvider : MainAPI() {
             true
         }.getOrDefault(false)
 
+    private fun unpackPacked(html: String): String? {
+        val match = Regex("""\}\('(.+?)',(\d+),(\d+),'(.+?)'\.split\('\|'\)""", setOf(RegexOption.DOT_MATCHES_ALL))
+            .find(html) ?: return null
+        val payload = match.groupValues[1].replace(Regex("""\\(['"\\/])"""), "$1")
+        val radix = match.groupValues[2].toIntOrNull() ?: return null
+        val count = match.groupValues[3].toIntOrNull() ?: return null
+        if (radix !in 2..62 || count !in 1..10000) return null
+        val dict = match.groupValues[4].split("|")
+        fun token(n: Int): String {
+            if (n < radix) return if (n > 35) (n + 29).toChar().toString() else n.toString(radix)
+            return token(n / radix) + if (n % radix > 35) (n % radix + 29).toChar() else (n % radix).toString(radix)
+        }
+        val table = HashMap<String, String>()
+        for (i in 0 until minOf(count, dict.size)) table[token(i)] = dict[i].ifBlank { token(i) }
+        return Regex("""\b\w+\b""").replace(payload) { table[it.value] ?: it.value }
+    }
+
     private suspend fun resolveStreamruby(url: String, name: String, callback: (ExtractorLink) -> Unit): Boolean =
         runCatching {
             val embed = normalizeEmbedUrl(url)
             val html = app.get(embed, headers = headers("$mainUrl/")).text
-            val video = mediaUrl(html) ?: return false
-            emitResolved("Streamruby", name, video, embed, callback)
+            val video = unpackPacked(html)?.let { mediaUrl(it) } ?: mediaUrl(html) ?: return false
+            emitResolved("Streamruby", name, video, "", callback)
             true
         }.getOrDefault(false)
 
