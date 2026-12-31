@@ -159,6 +159,8 @@ class DDiziProvider : MainAPI() {
         }
 
         return newTvSeriesLoadResponse(heading, url, TvType.TvSeries, episodes) {
+            val availableSeasons = episodes.mapNotNull { it.season }.distinct().sorted()
+            addSeasonNames(availableSeasons.map { seasonNumber -> SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon") })
             posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             plot = description
         }
