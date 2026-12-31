@@ -134,7 +134,7 @@ class DDiziProvider : MainAPI() {
         val episodeMatch = episodeRegex.find(fullTitle)
         val currentEpisodeSlug = url.substringBefore("?").substringAfterLast("/")
         val currentEpisodeSlugMatch = Regex(
-            """(?:^|[-_])(\\d+)[-_]sezon[-_](\\d+)[-_]bolum(?:[-_.]|$)""",
+            """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
             RegexOption.IGNORE_CASE
         ).find(currentEpisodeSlug)
 
