@@ -60,3 +60,5 @@ jobs:
 # Rebuild after the DDizi-Eski single-episode poster fallback fix.
 
 # Rebuild requested on 2026-12-31.
+
+# Trigger build for DDizi Sxx/Bxx Continue Watching badge parity.
