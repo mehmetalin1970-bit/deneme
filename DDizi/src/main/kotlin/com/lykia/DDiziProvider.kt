@@ -121,42 +121,85 @@ class DDiziProvider : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val document = app.get(url, headers = pageHeaders()).document
-        // Match DDizi-Eski's exact title selector and parsing order.
-        val fullTitle = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")
+        val requestedDocument = app.get(url, headers = pageHeaders()).document
+        val isEpisodePage = url.contains("/izle/")
+
+        // A direct episode page has a breadcrumb back to its series archive.
+        // Resolve that archive and return its complete Episode list so
+        // CloudStream can match the saved episode ID to its season metadata.
+        val parentSeriesUrl = if (isEpisodePage) {
+            requestedDocument.select("a[href*='/diziler/']")
+                .firstOrNull { link ->
+                    val label = (link.text() + " " + link.attr("title"))
+                        .lowercase()
+                    label.contains("dizi sayfasina git") ||
+                        label.contains("dizi sayfasına git")
+                }
+                ?.attr("href")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { fixUrl(it) }
+        } else {
+            null
+        }
+
+        val seriesUrl = parentSeriesUrl ?: url
+        val document = if (parentSeriesUrl != null) {
+            runCatching {
+                app.get(parentSeriesUrl, headers = pageHeaders()).document
+            }.getOrNull() ?: requestedDocument
+        } else {
+            requestedDocument
+        }
+        val hasSeriesArchive = parentSeriesUrl != null || !isEpisodePage
+
+        val pageTitle = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")
             ?.text()?.trim().orEmpty().ifBlank {
                 document.title().substringBefore("|").trim()
+            }
+        val episodePageTitle = requestedDocument.selectFirst("h1, h2")
+            ?.text()?.trim().orEmpty().ifBlank {
+                requestedDocument.title().substringBefore("|").trim()
             }
 
         val seasonRegex = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
         val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
-        val seasonMatch = seasonRegex.find(fullTitle)
-        val episodeMatch = episodeRegex.find(fullTitle)
+        val episodeTitleSeason = seasonRegex.find(episodePageTitle)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val episodeTitleNumber = episodeRegex.find(episodePageTitle)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()
         val currentEpisodeSlug = url.substringBefore("?").substringAfterLast("/")
         val currentEpisodeSlugMatch = Regex(
             """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
             RegexOption.IGNORE_CASE
         ).find(currentEpisodeSlug)
-
-        // Prefer the visible title, then recover S/B values from the episode URL.
-        val seasonNumber = seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val currentSeason = episodeTitleSeason
             ?: currentEpisodeSlugMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: 1
-        val episodeNumber = episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val currentEpisode = episodeTitleNumber
             ?: currentEpisodeSlugMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
 
-        // Same title cleanup as DDizi-Eski: strip the season/episode suffix.
-        var seriesTitle = fullTitle
-        if (seasonMatch != null) {
-            seriesTitle = fullTitle.split(seasonRegex).firstOrNull()?.trim().orEmpty()
-        } else if (episodeMatch != null) {
-            seriesTitle = fullTitle.split(episodeRegex).firstOrNull()?.trim().orEmpty()
+        var seriesTitle = pageTitle
+        val pageSeasonMatch = seasonRegex.find(pageTitle)
+        val pageEpisodeMatch = episodeRegex.find(pageTitle)
+        if (pageSeasonMatch != null) {
+            seriesTitle = pageTitle.split(seasonRegex).firstOrNull()?.trim().orEmpty()
+        } else if (pageEpisodeMatch != null) {
+            seriesTitle = pageTitle.split(episodeRegex).firstOrNull()?.trim().orEmpty()
         }
         seriesTitle = seriesTitle.replace(Regex("""^\d+\.?\s*"""), "").trim()
-        if (seriesTitle.isBlank()) seriesTitle = fullTitle
+        if (seriesTitle.isBlank()) seriesTitle = pageTitle
+        if (isEpisodePage && parentSeriesUrl == null) {
+            val cleanedEpisodeTitle = episodePageTitle
+            val episodeSeasonMatch = seasonRegex.find(cleanedEpisodeTitle)
+            val episodeNumberMatch = episodeRegex.find(cleanedEpisodeTitle)
+            if (episodeSeasonMatch != null) {
+                seriesTitle = cleanedEpisodeTitle.split(seasonRegex).firstOrNull()?.trim().orEmpty()
+            } else if (episodeNumberMatch != null) {
+                seriesTitle = cleanedEpisodeTitle.split(episodeRegex).firstOrNull()?.trim().orEmpty()
+            }
+            seriesTitle = seriesTitle.replace(Regex("""^\d+\.?\s*"""), "").trim()
+                .ifBlank { cleanedEpisodeTitle }
+        }
 
-        // Episode detail pages often expose their artwork through OG/Twitter
-        // metadata or the episode-card containers rather than the series poster box.
         val posterImage = document.selectFirst(
             "div.afis img, img.afis, img.img-back, img.img-back-cat, .dizi-afis img, .poster img, " +
                 ".bolumler img, .sezonlar img, .dizi-arsiv img, .dizi-boxpost-cat img, .episode img, .bolum img"
@@ -170,16 +213,14 @@ class DDiziProvider : MainAPI() {
                         .takeIf { it.isNotBlank() }
             },
             document.selectFirst("meta[property=og:image]")?.attr("content"),
-            document.selectFirst("meta[name=twitter:image]")?.attr("content")
+            document.selectFirst("meta[name=twitter:image]")?.attr("content"),
+            requestedDocument.selectFirst("meta[property=og:image]")?.attr("content")
         ).filterNotNull().firstOrNull { it.isNotBlank() && !it.startsWith("data:") }
         val description = document.selectFirst("meta[name=description]")?.attr("content")
             ?: document.selectFirst(".dizi-aciklama, .aciklama, .ozet")?.text()
+            ?: requestedDocument.selectFirst("meta[name=description]")?.attr("content")
 
-        // Read every page number from the first series page, then request each
-        // page explicitly. Some DDizi pagination layouts repeat the current page
-        // link and make a "next page" traversal stop before the archive is complete.
         val seriesDocuments = mutableListOf<org.jsoup.nodes.Document>()
-        val seriesBase = url.substringBefore("?").trimEnd('/')
         val pageUrls = document.select("a[href]").mapNotNull { link ->
             val href = link.attr("href")
             val pageNumber = Regex("""/sayfa-(\d+)""")
@@ -198,26 +239,19 @@ class DDiziProvider : MainAPI() {
             }.getOrNull()?.let(seriesDocuments::add)
         }
 
-        // On an episode page, DDizi-Eski also reads the current episode
-        // breadcrumb link (div.dizi-boxpost-cat). Use only the link that
-        // points to the page being loaded, so sidebar episode links cannot
-        // overwrite the current season/episode metadata.
-        val currentUrlKey = url.substringBefore("?").trimEnd('/')
-        val episodeLinks = if (url.contains("/izle/")) {
-            // Match DDizi-Eski: a directly opened episode is represented by
-            // the single fallback Episode below, parsed from fullTitle.
-            emptyList()
-        } else {
+        val episodeLinks = if (hasSeriesArchive) {
             seriesDocuments
-                .flatMap { getSeriesEpisodeLinks(it, url) }
+                .flatMap { getSeriesEpisodeLinks(it, seriesUrl) }
                 .distinctBy { it.first }
+        } else {
+            emptyList()
         }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
-            val titleSeason = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
-                .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val titleEpisode = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
-                .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val titleSeason = seasonRegex.find(episodeTitle)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val titleEpisode = episodeRegex.find(episodeTitle)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
             val slug = episodeUrl.substringBefore("?").substringAfterLast("/")
             val slugMatch = Regex(
                 """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
@@ -229,19 +263,18 @@ class DDiziProvider : MainAPI() {
                 name = episodeTitle
                 this.season = season
                 this.episode = number
-                // Prefer the actual thumbnail attached to this episode card;
-                // fall back to the series artwork when the card has no image.
                 posterUrl = episodePoster ?: poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             }
-        }.sortedWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: Int.MAX_VALUE }).toMutableList()
+        }.sortedWith(
+            compareBy<Episode> { it.season ?: 1 }
+                .thenBy { it.episode ?: Int.MAX_VALUE }
+        ).toMutableList()
 
-        if (episodes.isEmpty() && url.contains("/izle/")) {
-            // An /izle/ page is one concrete episode, not a series archive.
-            // Use the episode URL's Sxx/Bxx values, never links in the sidebar.
+        if (episodes.isEmpty() && isEpisodePage) {
             episodes.add(newEpisode(url) {
-                name = fullTitle
-                this.season = seasonNumber
-                this.episode = episodeNumber
+                name = episodePageTitle
+                this.season = currentSeason ?: 1
+                this.episode = currentEpisode
                 this.description = description
                 posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             })
@@ -251,17 +284,19 @@ class DDiziProvider : MainAPI() {
             throw ErrorLoadingException("DDizi sayfasında bölüm bağlantısı bulunamadı.")
         }
 
-        // CloudStream's Continue Watching entry can reload the episode URL directly.
-        // Ensure that single-episode fallback objects also carry the page artwork.
         episodes.forEach { episodeItem ->
             if (episodeItem.posterUrl.isNullOrBlank()) {
                 episodeItem.posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             }
         }
 
-        return newTvSeriesLoadResponse(seriesTitle, url, TvType.TvSeries, episodes) {
+        return newTvSeriesLoadResponse(seriesTitle, seriesUrl, TvType.TvSeries, episodes) {
             val availableSeasons = episodes.mapNotNull { it.season }.distinct().sorted()
-            addSeasonNames(availableSeasons.map { seasonNumber -> SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon") })
+            addSeasonNames(
+                availableSeasons.map { seasonNumber ->
+                    SeasonData(season = seasonNumber, name = "$seasonNumber. Sezon")
+                }
+            )
             posterUrl = poster?.takeIf { it.isNotBlank() }?.let { fixUrl(it) }
             plot = description
         }
