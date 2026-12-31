@@ -122,8 +122,10 @@ class DDiziProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val document = app.get(url, headers = pageHeaders()).document
-        val heading = document.selectFirst("h1")?.text()?.trim()
-            ?: document.selectFirst("h2")?.text()?.trim()
+        // Match DDizi-Eski's proven episode-title lookup: some DDizi episode pages
+        // expose the season/episode label in the dizi-boxpost-cat link, not h1/h2.
+        val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
             ?: document.title().substringBefore("|").trim()
         // Episode detail pages often expose their artwork through OG/Twitter
         // metadata or the episode-card containers rather than the series poster box.
