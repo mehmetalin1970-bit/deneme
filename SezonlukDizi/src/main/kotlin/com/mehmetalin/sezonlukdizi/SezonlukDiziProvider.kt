@@ -309,9 +309,9 @@ class SezonlukDiziProvider : MainAPI() {
     }
 
     private fun mediaUrl(html: String): String? =
-        Regex("""file\\s*:\\s*["']([^"']+\\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
+        Regex("""file\s*:\s*["']([^"']+\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.getOrNull(1)
-            ?: Regex("""["'](https?://[^"']+\\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
+            ?: Regex("""["'](https?://[^"']+\.m3u8[^"']*)["']""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.getOrNull(1)
 
     private suspend fun emitResolved(
@@ -340,7 +340,7 @@ class SezonlukDiziProvider : MainAPI() {
         runCatching {
             val embed = normalizeEmbedUrl(url)
             val html = app.get(embed, headers = headers("$mainUrl/")).text
-            val path = Regex("""player\\.src\\(\\[\\{\\s*src:\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            val path = Regex("""player\.src\(\[\{\s*src:\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.getOrNull(1) ?: return false
             val video = if (path.startsWith("http")) path else "https://video.sibnet.ru$path"
             emitResolved("Sibnet", name, video, embed, callback, ExtractorLinkType.VIDEO)
@@ -353,7 +353,7 @@ class SezonlukDiziProvider : MainAPI() {
             val uri = java.net.URI(embed)
             val origin = "${uri.scheme}://${uri.host}"
             val html = app.get(embed, headers = headers("$origin/")).text
-            val playlist = Regex("""playlistUrl\\s*=\\s*["'](/playlist/\\d+\\.json)["']""", RegexOption.IGNORE_CASE)
+            val playlist = Regex("""playlistUrl\s*=\s*["'](/playlist/\d+\.json)["']""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.getOrNull(1) ?: return false
             val json = app.get(origin + playlist, headers = headers(embed)).text
             val root = org.json.JSONArray(json)
