@@ -1,8 +1,8 @@
-name: DDizi eklentisini derle
+name: DDizi özgün eklentisini derle
 
 on:
   push:
-    branches: [main]
+    branches: [main, ddizi-sifirdan]
     paths-ignore:
       - "**/*.md"
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ddizi-build
+  group: ddizi-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,21 +20,17 @@ jobs:
     steps:
       - name: Kaynak kodu al
         uses: actions/checkout@v4
-
       - name: Java 17 kur
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Android SDK kur
         uses: android-actions/setup-android@v4
-
       - name: Gradle 8.12 kur
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.12"
-
       - name: DDizi eklentisini derle
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -43,8 +39,8 @@ jobs:
           mkdir -p /tmp/ddizi-build
           cp DDizi/build/*.cs3 /tmp/ddizi-build/
           cp build/plugins.json /tmp/ddizi-build/
-
       - name: Derlemeyi builds dalına yayınla
+        if: github.ref == 'refs/heads/main'
         run: |
           git switch --orphan builds
           git rm -rf . || true
@@ -52,5 +48,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -m "DDizi eklentisi derlemesi"
+          git commit -m "DDizi özgün eklentisi derlemesi"
           git push origin builds --force
