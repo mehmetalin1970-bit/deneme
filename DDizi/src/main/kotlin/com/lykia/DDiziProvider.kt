@@ -198,15 +198,34 @@ class DDiziProvider : MainAPI() {
             }.getOrNull()?.let(seriesDocuments::add)
         }
 
+        // On an episode page, DDizi-Eski also reads the current episode
+        // breadcrumb link (div.dizi-boxpost-cat). Use only the link that
+        // points to the page being loaded, so sidebar episode links cannot
+        // overwrite the current season/episode metadata.
+        val currentUrlKey = url.substringBefore("?").trimEnd('/')
         val episodeLinks = seriesDocuments
-            .flatMap { if (url.contains("/izle/")) emptyList() else getSeriesEpisodeLinks(it, url) }
+            .flatMap { getSeriesEpisodeLinks(it, url) }
+            .filter { (episodeUrl, _, _) ->
+                if (url.contains("/izle/")) {
+                    episodeUrl.substringBefore("?").trimEnd('/') == currentUrlKey
+                } else {
+                    true
+                }
+            }
             .distinctBy { it.first }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
-            val season = Regex("(\\d+)\\s*\\.?\\s*Sezon", RegexOption.IGNORE_CASE)
-                .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-            val number = Regex("(\\d+)\\s*\\.?\\s*Bölüm", RegexOption.IGNORE_CASE)
+            val titleSeason = Regex("""(\\d+)\\.?\\s*Sezon""", RegexOption.IGNORE_CASE)
                 .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val titleEpisode = Regex("""(\\d+)\\.?\\s*Bölüm""", RegexOption.IGNORE_CASE)
+                .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val slug = episodeUrl.substringBefore("?").substringAfterLast("/")
+            val slugMatch = Regex(
+                """(?:^|[-_])(\\d+)[-_]sezon[-_](\\d+)[-_]bolum(?:[-_.]|$)""",
+                RegexOption.IGNORE_CASE
+            ).find(slug)
+            val season = titleSeason ?: slugMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+            val number = titleEpisode ?: slugMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
             newEpisode(episodeUrl) {
                 name = episodeTitle
                 this.season = season
