@@ -46,7 +46,7 @@ jobs:
           path: /tmp/ddizi-build/*
           if-no-files-found: error
       - name: Derlemeyi builds dalına yayınla
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/ddizi-sifirdan'
         run: |
           git switch --orphan builds
           git rm -rf . || true
