@@ -122,36 +122,39 @@ class DDiziProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val document = app.get(url, headers = pageHeaders()).document
-        // Match DDizi-Eski's proven episode-title lookup: some DDizi episode pages
-        // expose the season/episode label in the dizi-boxpost-cat link, not h1/h2.
-        // Rebuild trigger: retain the DDizi-Eski-compatible season label lookup.
-        // Keep the exact title selector used by DDizi-Eski. Its order is
-        // h1, h2, then the episode title link in dizi-boxpost-cat.
-        val heading = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")
+        // Match DDizi-Eski's exact title selector and parsing order.
+        val fullTitle = document.selectFirst("h1, h2, div.dizi-boxpost-cat a")
             ?.text()?.trim().orEmpty().ifBlank {
                 document.title().substringBefore("|").trim()
             }
 
-        // Read season/episode from the opened episode URL first; this is authoritative
-        // when the page also lists the series' newest episode in its sidebar.
         val seasonRegex = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
         val episodeRegex = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
-        val urlEpisodeMatch = Regex("""-(\d+)-sezon-(\d+)-bolum(?:-|$)""", RegexOption.IGNORE_CASE)
-            .find(url.substringBefore("?"))
-        val seasonMatch = seasonRegex.find(heading)
-        val episodeMatch = episodeRegex.find(heading)
+        val seasonMatch = seasonRegex.find(fullTitle)
+        val episodeMatch = episodeRegex.find(fullTitle)
+
+        // Use the opened episode's slug as the authoritative source when its
+        // heading contains another episode title from a sidebar or archive.
+        val episodeSlug = url.substringBefore("?").substringAfterLast("/")
+        val urlEpisodeMatch = Regex(
+            """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
+            RegexOption.IGNORE_CASE
+        ).find(episodeSlug)
         val seasonNumber = urlEpisodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?: seasonMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
         val episodeNumber = urlEpisodeMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
             ?: episodeMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
-        var seriesTitle = heading
+
+        // Same title cleanup as DDizi-Eski: strip the season/episode suffix.
+        var seriesTitle = fullTitle
         if (seasonMatch != null) {
-            seriesTitle = heading.substringBefore(seasonMatch.value).trim()
+            seriesTitle = fullTitle.split(seasonRegex).firstOrNull()?.trim().orEmpty()
         } else if (episodeMatch != null) {
-            seriesTitle = heading.substringBefore(episodeMatch.value).trim()
+            seriesTitle = fullTitle.split(episodeRegex).firstOrNull()?.trim().orEmpty()
         }
         seriesTitle = seriesTitle.replace(Regex("""^\d+\.?\s*"""), "").trim()
-        if (seriesTitle.isBlank()) seriesTitle = heading
+        if (seriesTitle.isBlank()) seriesTitle = fullTitle
+
         // Episode detail pages often expose their artwork through OG/Twitter
         // metadata or the episode-card containers rather than the series poster box.
         val posterImage = document.selectFirst(
@@ -218,7 +221,7 @@ class DDiziProvider : MainAPI() {
             // An /izle/ page is one concrete episode, not a series archive.
             // Use the episode URL's Sxx/Bxx values, never links in the sidebar.
             episodes.add(newEpisode(url) {
-                name = heading
+                name = fullTitle
                 this.season = seasonNumber
                 episode = episodeNumber
                 this.description = description
