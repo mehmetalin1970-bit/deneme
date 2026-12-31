@@ -207,13 +207,13 @@ class DDiziProvider : MainAPI() {
         }
 
         val episodes = episodeLinks.map { (episodeUrl, episodeTitle, episodePoster) ->
-            val titleSeason = Regex("""(\\d+)\\.?\\s*Sezon""", RegexOption.IGNORE_CASE)
+            val titleSeason = Regex("""(\d+)\.?\s*Sezon""", RegexOption.IGNORE_CASE)
                 .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val titleEpisode = Regex("""(\\d+)\\.?\\s*Bölüm""", RegexOption.IGNORE_CASE)
+            val titleEpisode = Regex("""(\d+)\.?\s*Bölüm""", RegexOption.IGNORE_CASE)
                 .find(episodeTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
             val slug = episodeUrl.substringBefore("?").substringAfterLast("/")
             val slugMatch = Regex(
-                """(?:^|[-_])(\\d+)[-_]sezon[-_](\\d+)[-_]bolum(?:[-_.]|$)""",
+                """(?:^|[-_])(\d+)[-_]sezon[-_](\d+)[-_]bolum(?:[-_.]|$)""",
                 RegexOption.IGNORE_CASE
             ).find(slug)
             val season = titleSeason ?: slugMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
