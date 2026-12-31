@@ -251,6 +251,7 @@ class DDiziProvider : MainAPI() {
                     this.season = seasonNumber
                     this.episode = episodeNumber
                     this.description = document.selectFirst("div.dizi-aciklama, div.aciklama, p")?.text()?.trim()
+                    posterUrl = poster
                 }
             )
         }
@@ -319,6 +320,7 @@ class DDiziProvider : MainAPI() {
                             this.season = seasonNumber
                             this.episode = episodeNumber
                             this.description = plot
+                            posterUrl = poster
                         }
                     )
                 }
